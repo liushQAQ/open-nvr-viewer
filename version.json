@@ -1,0 +1,7 @@
+{
+  "version": "1.4.7",
+  "notes": "新增应用内更新：设置页「检测更新」按钮、启动自动检查更新、发现新版本自动下载并校验 SHA-256、点「立即更新并重启」自动覆盖安装（配置保留）。同时保留 v1.4.6 的录像回放 OSD 时间对齐与 v1.4.5 的录像下载功能。",
+  "url": "https://github.com/liushQAQ/open-nvr-viewer/releases/download/v1.4.7/OpenNvrViewer-1.4.7-win-x64.zip",
+  "sha256": "2d4695da425e035414512af6e63b201b680a14895b5f0fbd0f5ddbf79994ead2",
+  "page": "https://github.com/liushQAQ/open-nvr-viewer/releases/latest"
+}

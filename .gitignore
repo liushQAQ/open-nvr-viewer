@@ -1,0 +1,16 @@
+# .NET build output
+bin/
+obj/
+.vs/
+*.user
+*.suo
+*.nupkg
+*.snupkg
+
+# Release artifacts
+dist/
+*.log
+
+# OS files
+Thumbs.db
+.DS_Store

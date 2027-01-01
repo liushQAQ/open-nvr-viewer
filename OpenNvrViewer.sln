@@ -1,0 +1,41 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{272A677B-185D-4220-BF46-4CC17860CB24}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "OpenNvrViewer.Core", "src\OpenNvrViewer.Core\OpenNvrViewer.Core.csproj", "{7961CEA9-51F9-45C9-99BC-16F55554F381}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "OpenNvrViewer.App", "src\OpenNvrViewer.App\OpenNvrViewer.App.csproj", "{44A9A5FC-FD67-4BE2-B077-95F20464301C}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "OpenNvrViewer.Tests", "src\OpenNvrViewer.Tests\OpenNvrViewer.Tests.csproj", "{94968259-8004-4326-8509-9ACFFEA807CB}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{7961CEA9-51F9-45C9-99BC-16F55554F381}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{7961CEA9-51F9-45C9-99BC-16F55554F381}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{7961CEA9-51F9-45C9-99BC-16F55554F381}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{7961CEA9-51F9-45C9-99BC-16F55554F381}.Release|Any CPU.Build.0 = Release|Any CPU
+		{44A9A5FC-FD67-4BE2-B077-95F20464301C}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{44A9A5FC-FD67-4BE2-B077-95F20464301C}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{44A9A5FC-FD67-4BE2-B077-95F20464301C}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{44A9A5FC-FD67-4BE2-B077-95F20464301C}.Release|Any CPU.Build.0 = Release|Any CPU
+		{94968259-8004-4326-8509-9ACFFEA807CB}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{94968259-8004-4326-8509-9ACFFEA807CB}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{94968259-8004-4326-8509-9ACFFEA807CB}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{94968259-8004-4326-8509-9ACFFEA807CB}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{7961CEA9-51F9-45C9-99BC-16F55554F381} = {272A677B-185D-4220-BF46-4CC17860CB24}
+		{44A9A5FC-FD67-4BE2-B077-95F20464301C} = {272A677B-185D-4220-BF46-4CC17860CB24}
+		{94968259-8004-4326-8509-9ACFFEA807CB} = {272A677B-185D-4220-BF46-4CC17860CB24}
+	EndGlobalSection
+EndGlobal
