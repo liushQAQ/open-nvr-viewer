@@ -3,6 +3,8 @@
   "notes": "优化更新检查与下载速度：更新清单改为并行检查，单个地址超时不再拖慢；更新包支持主地址 + 镜像下载（全部强制 SHA-256 校验），自动更新下载提速到约 3 MB/s。同时保留 v1.4.7 的检测更新按钮、启动自动检查、自动下载校验、一键覆盖安装并重启。",
   "url": "https://aka.doubaocdn.com/s/8amqP4l0To",
   "mirrors": [
+    "https://gh-proxy.com/https://github.com/liushQAQ/open-nvr-viewer/releases/download/v1.4.8/OpenNvrViewer-1.4.8-win-x64.zip",
+    "https://ghproxy.net/https://github.com/liushQAQ/open-nvr-viewer/releases/download/v1.4.8/OpenNvrViewer-1.4.8-win-x64.zip",
     "https://github.com/liushQAQ/open-nvr-viewer/releases/download/v1.4.8/OpenNvrViewer-1.4.8-win-x64.zip"
   ],
   "sha256": "532133a71c68361f9dc9ca14c28fa883ec1742b6f4117ebec4d95aa7a6845ae9",
