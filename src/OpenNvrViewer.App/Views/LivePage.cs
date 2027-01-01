@@ -975,7 +975,8 @@ public sealed class LivePage : UserControl, IPage
 
     // ------------------------------------------------------------------
     // Single-camera focus (“全”): fill the window with the running tile.
-    // Reuses the same VideoView/LiveSession, so there is no reconnect/white flash.
+    // Every other tile is stopped; the focused tile switches to the main stream for maximum
+    // picture quality (one stream only) and returns to its normal preference on exit.
     // ------------------------------------------------------------------
     private void HandleFullscreenRequested(CameraTile tile)
     {

@@ -331,7 +331,8 @@ public sealed class MainWindow : Window
     // ---------------- single-camera immersive live mode ----------------
     /// <summary>
     /// Hide app chrome while one live tile fills the window (entered from a tile's “全” button).
-    /// The running VLC surface is left untouched, so there is no new connection and no white flash.
+    /// Other tiles are stopped and the focused tile switches to its main stream, leaving only
+    /// one connection alive for the clearest single-camera picture.
     /// </summary>
     public void SetLiveFocus(bool on)
     {

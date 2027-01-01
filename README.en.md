@@ -19,7 +19,7 @@ DPAPI-protected passwords) and adds:
 - **Live directories (custom groups)** – toolbar **Directory** dropdown filters the live mosaic & single view; in **Manage directories…**
   each directory can include whole NVRs or single channels, plus a one-click **From NVRs** helper (one directory per NVR).
 - **Per-directory layout memory** – each directory remembers its own columns, page size, mosaic/single mode, page and selected camera across restarts.
-- **Live search, favourites & wall mode** – single view filters by camera or NVR name; favourite cameras are starred and sorted first; optional 1×–8× wheel zoom; **Wall mode** hides the app chrome without adding streams (Esc to exit). Auto main-stream in single/fullscreen view is an optional off-by-default setting.
+- **Live search, favourites & wall mode** – single view filters by camera or NVR name; favourite cameras are starred and sorted first; optional 1×–8× wheel zoom; **Wall mode** hides the app chrome without adding streams (Esc to exit). Fullscreen (“全” or double-click) keeps only the focused stream and always switches it to the main stream for maximum picture quality; Auto main-stream in single view remains an optional off-by-default setting.
 - **Adjustable live-stream cap** – toolbar **Live** dropdown (1–25, default 9); tiles above the cap stay paused and can be started individually with Play.
 - **Window controls** – top-right **Always on top**, **Tray**, **Minimize**, **Maximize / Restore**, **Close**; the window is always clamped inside the screen work area (high-DPI safe) and can be resized by dragging any edge; video tiles fill their panes edge to edge and follow resizes.
 - **In-app updates** – since 1.4.7: Settings has **Check for updates**, startup auto-check, automatic download and SHA-256 verification; when a new release is found a dialog shows the notes and **Update & Restart** replaces the app files and restarts, keeping settings.
@@ -33,7 +33,7 @@ DPAPI-protected passwords) and adds:
 
 ## Quick start
 
-1. Download `OpenNvrViewer-1.4.14-win-x64.zip` and extract it (self-contained: .NET 8 runtime + LibVLC included).
+1. Download `OpenNvrViewer-1.4.15-win-x64.zip` and extract it (self-contained: .NET 8 runtime + LibVLC included).
 2. Run `OpenNvrViewer.exe`, open **Devices**:
    - **Scan network…** – enter an IP range (e.g. `192.168.1.0/24` or `192.168.1.1-254`), click **Start scan**;
      optional username/password verifies login and reads model / channel count. Tick devices and click **Add selected (N)**.
@@ -42,9 +42,9 @@ DPAPI-protected passwords) and adds:
      only ticked channels are kept, and you can re-tick them later when editing the device.
 3. **Live** page: buttons per tile = Play/Stop · Main/sub · Snapshot · Fullscreen · More (Float, Hide/restore, Reconnect, Favourite).
    Drag the header to reorder; each directory remembers its own columns, page size, mosaic/single mode, page and selected camera.
-   - **Single view**: search by camera or NVR name; wheel zoom 1×–8× (reuses the existing digital zoom, no extra stream); double-click toggles fullscreen or resets zoom.
+   - **Single view**: search by camera or NVR name; wheel zoom 1×–8× (reuses the existing digital zoom, no extra stream); double-click toggles fullscreen or resets zoom. Fullscreen (“全” or double-click) stops the other tiles and switches this one remaining stream to main for maximum clarity; leaving fullscreen restores the normal sub-stream policy.
    - **Wall mode**: enters clean fullscreen without adding connections or streams; Esc or the floating exit button returns.
-   - Optional **Auto main stream in single/fullscreen** (off by default) switches only the focused stream to main and back to sub on return to mosaic.
+   - Optional **Auto main stream in single view** (off by default) switches only the focused single-view stream to main and back to sub on return to mosaic. Fullscreen ignores this option and always uses the main stream.
    - **Directory**: filter the live view by a custom directory (Manage directories… → whole NVRs or single channels, or **From NVRs** for one directory per NVR).
    - **Tour…** (polling plans): create / duplicate / delete plans, each with its own name, cameras, interval and tiles per screen; pick a plan and click **Start tour**.
      The status bar shows the plan, current group and **Next** / **Stop polling**.
@@ -72,10 +72,10 @@ Requires Windows 10/11 x64 and the .NET 8 SDK.
 
 ```powershell
 dotnet build OpenNvrViewer.sln -c Release
-dotnet run --project src\OpenNvrViewer.Tests -c Release          # 18 unit/mock groups
-# with a real RTSP integration test (mediamtx + ffmpeg) – 19 groups in total:
+dotnet run --project src\OpenNvrViewer.Tests -c Release          # 21 unit/mock groups
+# with a real RTSP integration test (mediamtx + ffmpeg) – 22 groups in total:
 dotnet run --project src\OpenNvrViewer.Tests -c Release -- --integration --mediamtx <path\to\mediamtx.exe>
-powershell -ExecutionPolicy Bypass -File tools\build-release.ps1 -Version 1.4.14   # -> dist\OpenNvrViewer-1.4.13-win-x64.zip + SHA256SUMS
+powershell -ExecutionPolicy Bypass -File tools\build-release.ps1 -Version 1.4.15   # -> dist\OpenNvrViewer-1.4.15-win-x64.zip + SHA256SUMS
 ```
 
 ## Command line

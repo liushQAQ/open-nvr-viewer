@@ -304,26 +304,19 @@ public sealed class CameraTile : Border
         StatusUpdated?.Invoke(this, text, colorKey);
     }
 
-    /// <summary>Requested stream for the current view, respecting the optional single-view main switch.</summary>
-    private bool WantSubStream()
-    {
-        bool wantSub = AppState.Settings.PreferSubStream && !string.IsNullOrWhiteSpace(Camera.SubUri);
-        if (_highQualityView && AppState.Settings.AutoMainOnSingle &&
-            !string.IsNullOrWhiteSpace(Camera.MainUri))
-            wantSub = false;
-        return wantSub;
-    }
+    /// <summary>Requested stream for the current view: fullscreen uses main; single view follows its option.</summary>
+    private bool WantSubStream() => LiveStreamPolicy.WantSubStream(
+        Camera,
+        AppState.Settings.PreferSubStream,
+        AppState.Settings.AutoMainOnSingle,
+        _highQualityView,
+        _focusMode);
 
     public void SetHighQualityView(bool on)
     {
         if (_highQualityView == on) return;
         _highQualityView = on;
-        if (_disposed || !_session.IsLive) return;
-        bool wantSub = WantSubStream();
-        if (_session.UseSub == wantSub) return;
-        ResetZoom();
-        _session.Start(wantSub, _volume);
-        ApplyButtonStates();
+        ApplyStreamPreference();
     }
 
     public void Start()
@@ -448,6 +441,10 @@ public sealed class CameraTile : Border
         _btnFull.ToolTip = Strings.T(on ? "live.tip.exitFullscreen" : "live.tip.fullscreen");
         _btnFull.Style = Ui.Style(on ? "TileButtonOn" : "TileButton");
         Margin = on ? new Thickness(0) : new Thickness(4);
+        // Entering fullscreen switches this one remaining stream to main; leaving it returns to
+        // the normal mosaic/single-view preference. No-op when the tile is not live yet (Start()
+        // will pick the right stream), so it never causes a duplicate connection.
+        ApplyStreamPreference();
     }
 
     public void SetDragEnabled(bool on)

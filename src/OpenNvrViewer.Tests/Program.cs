@@ -41,6 +41,7 @@ internal static class Program
         Run("PollingPlanner", TestPollingPlanner);
         Run("GroupsAndPlans", TestGroupsAndPlans);
         Run("LiveLayoutsAndFavorites", TestLiveLayoutsAndFavorites);
+        Run("LiveStreamPolicy", TestLiveStreamPolicy);
         Run("CameraReorder", TestCameraReorder);
         Run("UniviewNames", TestUniviewNames);
         Run("PlaybackUrls", TestPlaybackUrls);
@@ -1150,6 +1151,26 @@ internal static class Program
         {
             try { Directory.Delete(dir, true); } catch { }
         }
+    }
+
+    private static void TestLiveStreamPolicy()
+    {
+        var cam = new CameraConfig { MainUri = "rtsp://nvr/main", SubUri = "rtsp://nvr/sub" };
+        // Mosaic keeps the low-bandwidth sub stream by default.
+        Assert(LiveStreamPolicy.WantSubStream(cam, true, false, false, false), "mosaic defaults to sub");
+        // Single view follows the opt-in setting.
+        Assert(LiveStreamPolicy.WantSubStream(cam, true, false, true, false), "single view with auto-main off stays sub");
+        Assert(!LiveStreamPolicy.WantSubStream(cam, true, true, true, false), "single view with auto-main on uses main");
+        Assert(LiveStreamPolicy.WantSubStream(cam, true, true, false, false), "mosaic ignores single-view auto-main");
+        // Fullscreen focus always switches to main, even when auto-main is off.
+        Assert(!LiveStreamPolicy.WantSubStream(cam, true, false, false, true), "fullscreen forces main even when setting off");
+        Assert(!LiveStreamPolicy.WantSubStream(cam, true, true, true, true), "fullscreen uses main");
+        // Fall back to sub when main is missing, and never use sub when disabled or absent.
+        var mainOnly = new CameraConfig { MainUri = "rtsp://nvr/main" };
+        Assert(!LiveStreamPolicy.WantSubStream(mainOnly, true, false, false, true), "fullscreen main-only camera stays main");
+        var subOnly = new CameraConfig { SubUri = "rtsp://nvr/sub" };
+        Assert(LiveStreamPolicy.WantSubStream(subOnly, true, false, false, true), "fullscreen falls back to sub when main missing");
+        Assert(!LiveStreamPolicy.WantSubStream(cam, false, false, false, true), "prefer-main setting never uses sub");
     }
 
     private static void TestCameraReorder()
