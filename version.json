@@ -1,12 +1,12 @@
 {
-  "version": "1.4.16",
-  "notes": "拖动实时预览卡片调整顺序时，鼠标保持普通箭头不再变成十字；被拖动的摄像头带一个跟随鼠标的轻量悬浮卡片（摄像头名称+拖动提示），不使用截屏或特效，不增加视频连接、带宽和内存。拖动期间不重连，松手即重排并记住顺序，重启后保持上次顺序。",
-  "url": "https://aka.doubaocdn.com/s/qUVusciHUE",
+  "version": "1.4.17",
+  "notes": "实时画面/标题栏改为长按左键约 0.6 秒不动后才进入拖动排序并显示跟随鼠标的轻量悬浮卡片；仅仅划过、悬停、快速点击或按下即移动都不会触发拖动。全程普通箭头光标，无十字/四向箭头；不截屏、不增加视频连接和带宽，不重连不断流。",
+  "url": "https://aka.doubaocdn.com/s/LxWxtPv2Ai",
   "mirrors": [
-    "https://gh-proxy.com/https://github.com/liushQAQ/open-nvr-viewer/releases/download/v1.4.16/OpenNvrViewer-1.4.16-win-x64.zip",
-    "https://ghproxy.net/https://github.com/liushQAQ/open-nvr-viewer/releases/download/v1.4.16/OpenNvrViewer-1.4.16-win-x64.zip",
-    "https://github.com/liushQAQ/open-nvr-viewer/releases/download/v1.4.16/OpenNvrViewer-1.4.16-win-x64.zip"
+    "https://gh-proxy.com/https://github.com/liushQAQ/open-nvr-viewer/releases/download/v1.4.17/OpenNvrViewer-1.4.17-win-x64.zip",
+    "https://ghproxy.net/https://github.com/liushQAQ/open-nvr-viewer/releases/download/v1.4.17/OpenNvrViewer-1.4.17-win-x64.zip",
+    "https://github.com/liushQAQ/open-nvr-viewer/releases/download/v1.4.17/OpenNvrViewer-1.4.17-win-x64.zip"
   ],
-  "sha256": "0D5886FE72E6D0BB8F321B9FD9E93E7257F70779B947E56E7A8335F078AE9D94",
+  "sha256": "69FFD303B3AF1DF1A118E80054189B30E46D25151CE8EB34A8FA4EA86F85A44D",
   "page": "https://github.com/liushQAQ/open-nvr-viewer/releases/latest"
 }

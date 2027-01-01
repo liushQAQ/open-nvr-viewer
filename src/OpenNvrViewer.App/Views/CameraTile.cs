@@ -1,4 +1,5 @@
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -17,6 +18,8 @@ namespace OpenNvrViewer.Views;
 public sealed class CameraTile : Border
 {
     private const string DragFormat = "OpenNvrViewer.CameraId";
+    private const int DragHoldMilliseconds = 600;
+    private const double DragMoveTolerance = 14;
 
     private readonly CameraRef _ref;
     private readonly int _volume;
@@ -38,7 +41,10 @@ public sealed class CameraTile : Border
     private bool _zoomEnabled;
     private bool _highQualityView;
     private float _zoom = 1f;
-    private Point _dragStart;
+    private readonly DispatcherTimer _dragHoldTimer;
+    private int _dragStartX;
+    private int _dragStartY;
+    private int _dragTolerancePx;
     private bool _dragArmed;
     private bool _dragging;
     private bool _dropTarget;
@@ -64,6 +70,11 @@ public sealed class CameraTile : Border
     {
         _ref = cr;
         _volume = volume;
+        _dragHoldTimer = new DispatcherTimer(DispatcherPriority.Input)
+        {
+            Interval = TimeSpan.FromMilliseconds(DragHoldMilliseconds)
+        };
+        _dragHoldTimer.Tick += (_, _) => TryBeginDragHold();
 
         Background = Ui.Res("PanelBrush");
         BorderBrush = Ui.Res("LineBrush");
@@ -72,6 +83,7 @@ public sealed class CameraTile : Border
         Margin = new Thickness(4);
         ClipToBounds = true;
         AllowDrop = true;
+        Cursor = Cursors.Arrow;
 
         _session = new LiveSession(cr, _videoView);
         _session.StatusChanged += OnSessionStatus;
@@ -170,23 +182,39 @@ public sealed class CameraTile : Border
         _videoHost.MouseLeftButtonDown += (_, e) =>
         {
             SelectRequested?.Invoke(this);
-            if (e.ClickCount == 2) HandleDoubleClick();
+            if (e.ClickCount == 2)
+            {
+                CancelDragArm();
+                HandleDoubleClick();
+                e.Handled = true;
+                return;
+            }
+            ArmDragHold();
+            e.Handled = true;
         };
+        _videoHost.MouseMove += (_, _) => CheckDragMove();
+        _videoHost.MouseLeftButtonUp += (_, _) => CancelDragArm();
         _videoHost.MouseWheel += (_, e) =>
         {
             if (TryHandleWheel(e)) e.Handled = true;
         };
         VideoOverlay.HookInput(_videoView, win =>
         {
+            win.Cursor = Cursors.Arrow;
             win.PreviewMouseLeftButtonDown += (_, e) =>
             {
                 SelectRequested?.Invoke(this);
                 if (e.ClickCount == 2)
                 {
+                    CancelDragArm();
                     HandleDoubleClick();
                     e.Handled = true;
+                    return;
                 }
+                ArmDragHold();
             };
+            win.PreviewMouseMove += (_, _) => CheckDragMove();
+            win.PreviewMouseLeftButtonUp += (_, _) => CancelDragArm();
             win.PreviewMouseWheel += (_, e) =>
             {
                 if (TryHandleWheel(e)) e.Handled = true;
@@ -200,7 +228,13 @@ public sealed class CameraTile : Border
         MouseLeftButtonDown += (_, e) =>
         {
             SelectRequested?.Invoke(this);
-            if (e.ClickCount == 2) HandleDoubleClick();
+            if (e.ClickCount == 2)
+            {
+                CancelDragArm();
+                HandleDoubleClick();
+                return;
+            }
+            ArmDragHold();
         };
         header.PreviewMouseLeftButtonDown += (_, e) =>
         {
@@ -208,40 +242,16 @@ public sealed class CameraTile : Border
             SelectRequested?.Invoke(this);
             if (e.ClickCount == 2)
             {
+                CancelDragArm();
                 HandleDoubleClick();
                 e.Handled = true;
                 return;
             }
-            _dragStart = e.GetPosition(this);
-            _dragArmed = true;
+            ArmDragHold();
+            e.Handled = true;
         };
-        header.PreviewMouseLeftButtonUp += (_, _) => _dragArmed = false;
-        header.PreviewMouseMove += (_, e) =>
-        {
-            if (!_dragEnabled || !_dragArmed || _dragging || e.LeftButton != MouseButtonState.Pressed) return;
-            if ((e.GetPosition(this) - _dragStart).Length <= 12) return;
-            _dragArmed = false;
-            _dragging = true;
-            TileDragGhost? ghost = null;
-            try
-            {
-                ghost = TileDragGhost.ShowFor(Window.GetWindow(this), Camera.Name);
-                Mouse.OverrideCursor = Cursors.Arrow;
-                DragDrop.DoDragDrop(this, new DataObject(DragFormat, Camera.Id), DragDropEffects.Move);
-            }
-            catch { }
-            finally
-            {
-                if (ghost != null)
-                {
-                    ghost.EndTracking();
-                    try { ghost.Close(); } catch { }
-                }
-                Mouse.OverrideCursor = null;
-                _dragging = false;
-                DragEnded?.Invoke(this);
-            }
-        };
+        header.PreviewMouseLeftButtonUp += (_, _) => CancelDragArm();
+        header.PreviewMouseMove += (_, _) => CheckDragMove();
         GiveFeedback += OnGiveFeedback;
         DragOver += (_, e) =>
         {
@@ -287,11 +297,109 @@ public sealed class CameraTile : Border
 
     private static void OnGiveFeedback(object sender, GiveFeedbackEventArgs e)
     {
-        // Keep the normal pointer during the whole OLE drag instead of the system move/cross cursor.
+        // Keep the normal pointer during the whole drag instead of the system move/cross cursor.
         e.UseDefaultCursors = false;
         Mouse.SetCursor(Cursors.Arrow);
         e.Handled = true;
     }
+
+    /// <summary>
+    /// Arm a long-press: the tile only starts dragging after the left button has been held
+    /// still for DragHoldMilliseconds. Hovering or moving across a tile never starts a drag.
+    /// </summary>
+    private void ArmDragHold()
+    {
+        if (!_dragEnabled || _dragging) return;
+        if (!GetCursorPos(out CursorPoint point)) return;
+        _dragStartX = point.X;
+        _dragStartY = point.Y;
+        double scale = 1.0;
+        try { scale = Math.Max(1.0, VisualTreeHelper.GetDpi(this).DpiScaleX); } catch { }
+        _dragTolerancePx = Math.Max(6, (int)Math.Round(DragMoveTolerance * scale));
+        _dragArmed = true;
+        _dragHoldTimer.Stop();
+        _dragHoldTimer.Start();
+    }
+
+    private void CancelDragArm()
+    {
+        _dragArmed = false;
+        _dragHoldTimer.Stop();
+    }
+
+    private void CheckDragMove()
+    {
+        if (!_dragArmed || _dragging) return;
+        if (Mouse.LeftButton != MouseButtonState.Pressed)
+        {
+            CancelDragArm();
+            return;
+        }
+        if (!GetCursorPos(out CursorPoint point)) return;
+        double dx = point.X - _dragStartX;
+        double dy = point.Y - _dragStartY;
+        if (dx * dx + dy * dy > _dragTolerancePx * _dragTolerancePx) CancelDragArm();
+    }
+
+    private void TryBeginDragHold()
+    {
+        _dragHoldTimer.Stop();
+        if (!_dragArmed || _dragging || !_dragEnabled) return;
+        if (Mouse.LeftButton != MouseButtonState.Pressed)
+        {
+            _dragArmed = false;
+            return;
+        }
+        if (!GetCursorPos(out CursorPoint point))
+        {
+            _dragArmed = false;
+            return;
+        }
+        double dx = point.X - _dragStartX;
+        double dy = point.Y - _dragStartY;
+        if (dx * dx + dy * dy > _dragTolerancePx * _dragTolerancePx)
+        {
+            _dragArmed = false;
+            return;
+        }
+        _dragArmed = false;
+        BeginDrag();
+    }
+
+    private void BeginDrag()
+    {
+        if (_dragging) return;
+        _dragging = true;
+        TileDragGhost? ghost = null;
+        try
+        {
+            ghost = TileDragGhost.ShowFor(Window.GetWindow(this), Camera.Name);
+            Mouse.OverrideCursor = Cursors.Arrow;
+            DragDrop.DoDragDrop(this, new DataObject(DragFormat, Camera.Id), DragDropEffects.Move);
+        }
+        catch { }
+        finally
+        {
+            if (ghost != null)
+            {
+                ghost.EndTracking();
+                try { ghost.Close(); } catch { }
+            }
+            Mouse.OverrideCursor = null;
+            _dragging = false;
+            DragEnded?.Invoke(this);
+        }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct CursorPoint
+    {
+        public int X;
+        public int Y;
+    }
+
+    [DllImport("user32.dll")]
+    private static extern bool GetCursorPos(out CursorPoint point);
 
     private void OnSessionStatus(string text, string colorKey)
     {
@@ -468,7 +576,7 @@ public sealed class CameraTile : Border
     public void SetDragEnabled(bool on)
     {
         _dragEnabled = on;
-        if (!on) _dragArmed = false;
+        if (!on) CancelDragArm();
     }
 
     public void SetZoomEnabled(bool on)
@@ -642,6 +750,7 @@ public sealed class CameraTile : Border
         if (_disposed) return;
         _disposed = true;
         _wantLive = false;
+        CancelDragArm();
         CloseMorePopup();
         _session.Dispose();
     }

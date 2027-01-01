@@ -33,7 +33,7 @@ DPAPI-protected passwords) and adds:
 
 ## Quick start
 
-1. Download `OpenNvrViewer-1.4.16-win-x64.zip` and extract it (self-contained: .NET 8 runtime + LibVLC included).
+1. Download `OpenNvrViewer-1.4.17-win-x64.zip` and extract it (self-contained: .NET 8 runtime + LibVLC included).
 2. Run `OpenNvrViewer.exe`, open **Devices**:
    - **Scan network…** – enter an IP range (e.g. `192.168.1.0/24` or `192.168.1.1-254`), click **Start scan**;
      optional username/password verifies login and reads model / channel count. Tick devices and click **Add selected (N)**.
@@ -41,7 +41,7 @@ DPAPI-protected passwords) and adds:
      click **Test & fetch cameras**. Discovered cameras/channels are shown as a check-box list (select all / none);
      only ticked channels are kept, and you can re-tick them later when editing the device.
 3. **Live** page: buttons per tile = Play/Stop · Main/sub · Snapshot · Fullscreen · More (Float, Hide/restore, Reconnect, Favourite).
-   Drag the header to reorder; a lightweight camera title card floats under the pointer while the cursor stays a normal arrow (no cross/move cursor); each directory remembers its own columns, page size, mosaic/single mode, page and selected camera.
+   Press and hold the left button on the header or live picture for about 0.6 s before moving to reorder; a lightweight camera title card then floats under the pointer. Hovering or a quick click never starts a drag, and the cursor stays a normal arrow (no cross/move cursor); each directory remembers its own columns, page size, mosaic/single mode, page and selected camera.
    - **Single view**: search by camera or NVR name; wheel zoom 1×–8× (reuses the existing digital zoom, no extra stream); double-click toggles fullscreen or resets zoom. Fullscreen (“全” or double-click) stops the other tiles and switches this one remaining stream to main for maximum clarity; leaving fullscreen restores the normal sub-stream policy.
    - **Wall mode**: enters clean fullscreen without adding connections or streams; Esc or the floating exit button returns.
    - Optional **Auto main stream in single view** (off by default) switches only the focused single-view stream to main and back to sub on return to mosaic. Fullscreen ignores this option and always uses the main stream.
@@ -75,7 +75,7 @@ dotnet build OpenNvrViewer.sln -c Release
 dotnet run --project src\OpenNvrViewer.Tests -c Release          # 21 unit/mock groups
 # with a real RTSP integration test (mediamtx + ffmpeg) – 22 groups in total:
 dotnet run --project src\OpenNvrViewer.Tests -c Release -- --integration --mediamtx <path\to\mediamtx.exe>
-powershell -ExecutionPolicy Bypass -File tools\build-release.ps1 -Version 1.4.16   # -> dist\OpenNvrViewer-1.4.16-win-x64.zip + SHA256SUMS
+powershell -ExecutionPolicy Bypass -File tools\build-release.ps1 -Version 1.4.17   # -> dist\OpenNvrViewer-1.4.17-win-x64.zip + SHA256SUMS
 ```
 
 ## Command line
