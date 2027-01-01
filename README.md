@@ -47,7 +47,7 @@
 
 ## 快速开始（普通用户）
 
-1. 下载发布包 `OpenNvrViewer-1.4.8-win-x64.zip`，解压到任意目录（不要直接在压缩包里双击运行）。
+1. 下载发布包 `OpenNvrViewer-1.4.9-win-x64.zip`，解压到任意目录（不要直接在压缩包里双击运行）。
 2. 双击 `OpenNvrViewer.exe`。发布包**已自带 .NET 8 运行时与 LibVLC**，无需另装。
 3. 进入 **设备管理**：
    - **扫描网段设备…**（推荐）：填 IP 范围（如 `192.168.1.0/24` 或 `192.168.1.1-254`，可多个用逗号/空格分隔），
@@ -127,7 +127,7 @@ dotnet run --project src\OpenNvrViewer.Tests -c Release
 dotnet run --project src\OpenNvrViewer.Tests -c Release -- --integration --mediamtx <path\to\mediamtx.exe>
 
 # 5. 打自包含发布包 + SHA256SUMS（产物在 dist\）
-powershell -ExecutionPolicy Bypass -File tools\build-release.ps1 -Version 1.4.8
+powershell -ExecutionPolicy Bypass -File tools\build-release.ps1 -Version 1.4.9
 ```
 
 ### 自测覆盖内容

@@ -171,6 +171,8 @@ public sealed class AppUpdater
 
             var stageDir = UpdateInstaller.StageDir(info.Version);
             await Task.Run(() => UpdateChecker.ExtractPackage(zipPath, info.Sha256, stageDir));
+            // Package is verified and extracted; drop the zip so only the staged files remain.
+            try { if (File.Exists(zipPath)) File.Delete(zipPath); } catch { }
 
             lock (_sync)
             {

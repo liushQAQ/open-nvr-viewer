@@ -121,7 +121,6 @@ try {
     if ($rc -ge 8) { throw ("robocopy failed with exit code " + $rc) }
     if (-not (Test-Path -LiteralPath $job.exe)) { throw ("target exe missing: " + $job.exe) }
     Write-Log "copy ok"
-    try { Remove-Item -LiteralPath (Split-Path -Parent $job.stage) -Recurse -Force -ErrorAction SilentlyContinue } catch { }
 } catch {
     Write-Log ("update failed: " + $_.Exception.Message)
     try { Set-Content -LiteralPath (Join-Path $env:TEMP 'OpenNvrViewer-update-error.txt') -Value $_.Exception.Message -Encoding UTF8 } catch { }
@@ -140,6 +139,22 @@ try {
         if ($argLine) { Start-Process -FilePath $job.exe -ArgumentList $argLine }
         else { Start-Process -FilePath $job.exe }
         Write-Log "restarted"
+        # Remove the downloaded package + staging folder after restart; retry in case a
+        # scanner or the old process still holds a handle for a moment.
+        Start-Sleep -Milliseconds 1200
+        $verDir = Split-Path -Parent $job.stage
+        for ($i = 0; $i -lt 6; $i++) {
+            try {
+                if (Test-Path -LiteralPath $verDir) {
+                    Remove-Item -LiteralPath $verDir -Recurse -Force -ErrorAction Stop
+                }
+                Write-Log "cleanup ok"
+                break
+            } catch {
+                Write-Log ("cleanup retry " + ($i + 1) + ": " + $_.Exception.Message)
+                Start-Sleep -Milliseconds 900
+            }
+        }
     }
 } catch {
     Write-Log ("restart failed: " + $_.Exception.Message)
