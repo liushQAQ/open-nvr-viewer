@@ -28,6 +28,8 @@ public sealed class LivePage : UserControl, IPage
     private readonly Button _btnPrevPage;
     private readonly Button _btnNextPage;
     private readonly TextBlock _pageLbl;
+    private readonly Button _btnHidden;
+    private Popup? _hiddenPopup;
     private static readonly int[] PageSizes = { 4, 9, 16, 25 };
     private int _pageIndex;
     private readonly Button _btnPoll;
@@ -225,6 +227,13 @@ public sealed class LivePage : UserControl, IPage
             VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(8, 0, 0, 0)
         };
+        _btnHidden = Ui.Btn("", null, Strings.T("live.hidden.tip"));
+        _btnHidden.Padding = new Thickness(10, 3, 10, 3);
+        _btnHidden.Margin = new Thickness(0, 0, 6, 0);
+        _btnHidden.Visibility = Visibility.Collapsed;
+        _btnHidden.Click += (_, _) => ToggleHiddenPopup();
+        right.Children.Add(_btnHidden);
+
         var btnReAll = Ui.Btn(Strings.T("live.allReconnect"));
         btnReAll.Click += (_, _) =>
         {
@@ -509,6 +518,7 @@ public sealed class LivePage : UserControl, IPage
         _cams = AppState.AllCameras().OrderBy(c => c.Camera.Order).ToList();
         _byId.Clear();
         foreach (var cr in _cams) _byId[cr.Camera.Id] = cr;
+        RefreshHiddenButton();
 
         ReloadGroupCombo();
         RefreshSingleCombo();
@@ -551,8 +561,99 @@ public sealed class LivePage : UserControl, IPage
         HighlightSelection();
     }
 
+    private void RefreshHiddenButton()
+    {
+        int count = _cams.Count(c => c.Camera.ExcludeFromMosaic);
+        if (count <= 0)
+        {
+            _btnHidden.Visibility = Visibility.Collapsed;
+            return;
+        }
+        _btnHidden.Content = Strings.T("live.hidden.btn", count);
+        _btnHidden.Visibility = Visibility.Visible;
+    }
+
+    private void ToggleHiddenPopup()
+    {
+        if (_hiddenPopup != null && _hiddenPopup.IsOpen) { _hiddenPopup.IsOpen = false; return; }
+        var hidden = _cams.Where(c => c.Camera.ExcludeFromMosaic).ToList();
+        if (hidden.Count == 0) { RefreshHiddenButton(); return; }
+
+        var stack = new StackPanel { Width = 300 };
+        var title = Ui.Txt(Strings.T("live.hidden.title"), 12, "MutedBrush", false);
+        title.Margin = new Thickness(2, 0, 2, 2);
+        stack.Children.Add(title);
+        foreach (var cr in hidden)
+        {
+            var cam = cr.Camera;
+            var b = Ui.Btn($"↩ {cr.Device.Name} · {cam.Name}", null, Strings.T("live.hidden.restoreOneTip", cam.Name));
+            b.HorizontalAlignment = HorizontalAlignment.Stretch;
+            b.Margin = new Thickness(0, 5, 0, 0);
+            b.Padding = new Thickness(10, 6, 10, 6);
+            b.Click += (_, _) =>
+            {
+                RestoreCamera(cam);
+                if (_hiddenPopup != null) _hiddenPopup.IsOpen = false;
+            };
+            stack.Children.Add(b);
+        }
+        if (hidden.Count > 1)
+        {
+            var all = Ui.Btn(Strings.T("live.hidden.restoreAll"), "AccentButton");
+            all.HorizontalAlignment = HorizontalAlignment.Stretch;
+            all.Margin = new Thickness(0, 8, 0, 0);
+            all.Padding = new Thickness(10, 6, 10, 6);
+            all.Click += (_, _) =>
+            {
+                RestoreAllHidden();
+                if (_hiddenPopup != null) _hiddenPopup.IsOpen = false;
+            };
+            stack.Children.Add(all);
+        }
+
+        var border = new Border
+        {
+            Background = Ui.Res("PanelBrush"),
+            BorderBrush = Ui.Res("LineBrush"),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(8),
+            Padding = new Thickness(10),
+            Child = stack
+        };
+        var popup = new Popup
+        {
+            PlacementTarget = _btnHidden,
+            Placement = PlacementMode.Bottom,
+            StaysOpen = false,
+            AllowsTransparency = true,
+            VerticalOffset = 4,
+            Child = border
+        };
+        _hiddenPopup = popup;
+        popup.IsOpen = true;
+    }
+
+    private void RestoreCamera(CameraConfig cam)
+    {
+        cam.ExcludeFromMosaic = false;
+        try { AppState.Save(); } catch { }
+        RefreshHiddenButton();
+        if (!_pollActive && !_focusMode) ApplyLayout();
+        AppState.Toast(Strings.T("live.hidden.restored", cam.Name));
+    }
+
+    private void RestoreAllHidden()
+    {
+        foreach (var cr in _cams) cr.Camera.ExcludeFromMosaic = false;
+        try { AppState.Save(); } catch { }
+        RefreshHiddenButton();
+        if (!_pollActive && !_focusMode) ApplyLayout();
+        AppState.Toast(Strings.T("live.hidden.restoreAllDone"));
+    }
+
     private void ApplyLayout()
     {
+        RefreshHiddenButton();
         if (_pollActive || _focusMode) return;
         _layoutGen++;
         _loading = true;

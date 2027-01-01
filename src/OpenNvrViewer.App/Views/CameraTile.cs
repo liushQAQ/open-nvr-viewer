@@ -337,6 +337,8 @@ public sealed class CameraTile : Border
         try { AppState.Save(); } catch { }
         ApplyButtonStates();
         LayoutChanged?.Invoke();
+        if (Camera.ExcludeFromMosaic)
+            AppState.Toast(Strings.T("live.hidden.toast", Camera.Name));
     }
 
     public void Snapshot()

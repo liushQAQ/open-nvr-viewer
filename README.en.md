@@ -31,7 +31,7 @@ DPAPI-protected passwords) and adds:
 
 ## Quick start
 
-1. Download `OpenNvrViewer-1.4.11-win-x64.zip` and extract it (self-contained: .NET 8 runtime + LibVLC included).
+1. Download `OpenNvrViewer-1.4.12-win-x64.zip` and extract it (self-contained: .NET 8 runtime + LibVLC included).
 2. Run `OpenNvrViewer.exe`, open **Devices**:
    - **Scan network…** – enter an IP range (e.g. `192.168.1.0/24` or `192.168.1.1-254`), click **Start scan**;
      optional username/password verifies login and reads model / channel count. Tick devices and click **Add selected (N)**.
@@ -69,7 +69,7 @@ dotnet build OpenNvrViewer.sln -c Release
 dotnet run --project src\OpenNvrViewer.Tests -c Release          # 18 unit/mock groups
 # with a real RTSP integration test (mediamtx + ffmpeg) – 19 groups in total:
 dotnet run --project src\OpenNvrViewer.Tests -c Release -- --integration --mediamtx <path\to\mediamtx.exe>
-powershell -ExecutionPolicy Bypass -File tools\build-release.ps1 -Version 1.4.11   # -> dist\OpenNvrViewer-1.4.11-win-x64.zip + SHA256SUMS
+powershell -ExecutionPolicy Bypass -File tools\build-release.ps1 -Version 1.4.11   # -> dist\OpenNvrViewer-1.4.12-win-x64.zip + SHA256SUMS
 ```
 
 ## Command line
