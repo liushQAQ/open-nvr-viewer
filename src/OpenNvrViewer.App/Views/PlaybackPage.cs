@@ -309,7 +309,11 @@ public sealed class PlaybackPage : UserControl, IPage
             IsHitTestVisible = false
         };
         _videoView.Background = Ui.Res("VideoBgBrush");
-        VideoOverlay.Show(_videoView, _loadingOverlay);
+        // Do not touch VideoView.Content while this page is still hidden: LibVLCSharp
+        // creates and shows its top-level ForegroundWindow on the first content change,
+        // which used to leave a stray 375x375 "正在打开回放..." box at the desktop's
+        // top-left corner whenever the app started on the Live page. The overlay is
+        // attached in StartChunk right before playback becomes visible.
         _videoView.Visibility = Visibility.Collapsed;
         _videoHost.Children.Add(_placeholder);
         _videoHost.Children.Add(_videoView);
@@ -1141,6 +1145,7 @@ public sealed class PlaybackPage : UserControl, IPage
                 _loadingText.Text = Strings.T("pb.seeking");
                 _placeholder.Visibility = Visibility.Collapsed;
                 VideoOverlay.Show(_videoView, _loadingOverlay);
+                VideoOverlay.ShowForeground(_videoView);
                 DestroyPlayer(collapseVideo: false, resetOverlay: false);
             }
             else
@@ -1151,6 +1156,7 @@ public sealed class PlaybackPage : UserControl, IPage
                 _videoView.Visibility = Visibility.Visible;
                 _videoView.UpdateLayout();
                 VideoOverlay.Show(_videoView, _loadingOverlay);
+                VideoOverlay.ShowForeground(_videoView);
                 _videoView.UpdateLayout();
             }
             var camRef = _cam;
@@ -1205,6 +1211,7 @@ public sealed class PlaybackPage : UserControl, IPage
             _placeholder.Visibility = Visibility.Visible;
             VideoOverlay.Hide(_videoView);
             _videoView.Visibility = Visibility.Collapsed;
+            VideoOverlay.HideForeground(_videoView);
             UpdatePlayButton();
             return;
         }
@@ -1960,6 +1967,7 @@ public sealed class PlaybackPage : UserControl, IPage
         {
             if (resetOverlay) VideoOverlay.Hide(_videoView);
             _videoView.Visibility = Visibility.Collapsed;
+            VideoOverlay.HideForeground(_videoView);
             _placeholder.Visibility = Visibility.Visible;
         }
         catch { }

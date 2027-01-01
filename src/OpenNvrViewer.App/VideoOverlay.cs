@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
 using LibVLCSharp.WPF;
@@ -53,5 +54,46 @@ public static class VideoOverlay
     {
         VideoSurface.Ensure(view);
         view.Content = overlay;
+    }
+
+    /// <summary>
+    /// LibVLCSharp only hides its top-level ForegroundWindow on HwndHost.Unloaded, not when the
+    /// VideoView is merely collapsed. A page that keeps its VideoView alive while navigating away
+    /// would leave an invisible/transparent owned window covering other pages and swallowing clicks.
+    /// </summary>
+    public static void HideForeground(VideoView view)
+    {
+        var window = GetForeground(view);
+        if (window == null) return;
+        try { window.Hide(); } catch { }
+    }
+
+    /// <summary>Re-show LibVLCSharp's overlay window after HideForeground and re-align it in one pass.</summary>
+    public static void ShowForeground(VideoView view)
+    {
+        var window = GetForeground(view);
+        if (window == null) return;
+        try
+        {
+            if (!window.IsVisible) window.Show();
+            window.GetType()
+                .GetMethod("AlignWithBackground", BindingFlags.Instance | BindingFlags.NonPublic)?
+                .Invoke(window, null);
+        }
+        catch { }
+    }
+
+    private static Window? GetForeground(VideoView view)
+    {
+        try
+        {
+            var prop = typeof(VideoView).GetProperty("ForegroundWindow",
+                BindingFlags.Instance | BindingFlags.NonPublic);
+            return prop?.GetValue(view) as Window;
+        }
+        catch
+        {
+            return null;
+        }
     }
 }

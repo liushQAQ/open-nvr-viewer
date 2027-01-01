@@ -1,12 +1,12 @@
 {
-  "version": "1.4.10",
-  "notes": "修复加载和切换视频时的白屏闪烁：实时预览启动、重连、切换主/辅码流、轮询切换，以及录像回放切摄像头、拖动时间轴、暂停后继续时，都只显示深色转圈，确认真实首帧后直接出画面，不再露出白屏或浅灰底；慢主码流加载再久也会持续等待首帧，转圈不会提前消失或卡住。",
-  "url": "https://aka.doubaocdn.com/s/rLxf3H5UYm",
+  "version": "1.4.11",
+  "notes": "修复两个界面残留问题：启动后桌面左上角不再出现多余的「正在打开回放...」黑色小窗；离开录像回放切回实时预览或其它页面后不再残留透明置顶窗口，避免挡住鼠标点击；再次播放回放正常显示并对齐。",
+  "url": "https://aka.doubaocdn.com/s/jsVOie1dsu",
   "mirrors": [
-    "https://gh-proxy.com/https://github.com/liushQAQ/open-nvr-viewer/releases/download/v1.4.10/OpenNvrViewer-1.4.10-win-x64.zip",
-    "https://ghproxy.net/https://github.com/liushQAQ/open-nvr-viewer/releases/download/v1.4.10/OpenNvrViewer-1.4.10-win-x64.zip",
-    "https://github.com/liushQAQ/open-nvr-viewer/releases/download/v1.4.10/OpenNvrViewer-1.4.10-win-x64.zip"
+    "https://gh-proxy.com/https://github.com/liushQAQ/open-nvr-viewer/releases/download/v1.4.11/OpenNvrViewer-1.4.11-win-x64.zip",
+    "https://ghproxy.net/https://github.com/liushQAQ/open-nvr-viewer/releases/download/v1.4.11/OpenNvrViewer-1.4.11-win-x64.zip",
+    "https://github.com/liushQAQ/open-nvr-viewer/releases/download/v1.4.11/OpenNvrViewer-1.4.11-win-x64.zip"
   ],
-  "sha256": "63F245EE95FB25EB9F1D7638CF9A168F3F3B1A839FB78FFAB348F27A42329A7C",
+  "sha256": "197619F1AEE36A9AC8ABB7459C178F91480DCDEEFF484AB830EAD64AD5A91D73",
   "page": "https://github.com/liushQAQ/open-nvr-viewer/releases/latest"
 }
