@@ -929,8 +929,8 @@ internal static class Program
         Assert(SubnetScanner.IsVirtualAdapter("Tailscale", "Tailscale Tunnel"), "tailscale adapter is virtual");
         Assert(!SubnetScanner.IsVirtualAdapter("以太网", "Realtek PCIe GbE Family Controller"), "physical adapter is not virtual");
         Assert(SubnetScanner.IsVirtualAddress(IPAddress.Parse("198.18.0.1")), "198.18 fake-IP range");
-        Assert(SubnetScanner.IsVirtualAddress(IPAddress.Parse("100.113.97.47")), "tailscale CGNAT range");
-        Assert(!SubnetScanner.IsVirtualAddress(IPAddress.Parse("192.168.215.218")), "normal LAN address");
+        Assert(SubnetScanner.IsVirtualAddress(IPAddress.Parse("100.64.0.1")), "tailscale CGNAT range");
+        Assert(!SubnetScanner.IsVirtualAddress(IPAddress.Parse("192.168.1.50")), "normal LAN address");
     }
 
     /// <summary>

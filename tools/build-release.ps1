@@ -10,11 +10,11 @@
       SHA256SUMS                                (SHA-256 checksums of the zips)
 
 .EXAMPLE
-    powershell -ExecutionPolicy Bypass -File tools\build-release.ps1 -Version 1.4.9
+    powershell -ExecutionPolicy Bypass -File tools\build-release.ps1 -Version 1.4.10
 #>
 [CmdletBinding()]
 param(
-    [string]$Version = '1.4.9',
+    [string]$Version = '1.4.10',
     [string]$Runtime = 'win-x64',
     [string]$Dotnet = 'dotnet',
     [switch]$SkipSourceZip

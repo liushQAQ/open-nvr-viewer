@@ -1,12 +1,12 @@
 {
-  "version": "1.4.9",
-  "notes": "自动更新更稳更省空间：更新清单并行检查，单个地址超时不再拖慢；更新包支持主地址 + 镜像下载并强制 SHA-256 校验；解压校验后立即删除更新包，覆盖安装重启后自动清理暂存目录，不再残留约 228 MB 文件。同时保留检测更新按钮、启动自动检查、自动下载校验、一键覆盖安装并重启。",
-  "url": "https://aka.doubaocdn.com/s/4BH96rFzUu",
+  "version": "1.4.10",
+  "notes": "修复加载和切换视频时的白屏闪烁：实时预览启动、重连、切换主/辅码流、轮询切换，以及录像回放切摄像头、拖动时间轴、暂停后继续时，都只显示深色转圈，确认真实首帧后直接出画面，不再露出白屏或浅灰底；慢主码流加载再久也会持续等待首帧，转圈不会提前消失或卡住。",
+  "url": "https://aka.doubaocdn.com/s/rLxf3H5UYm",
   "mirrors": [
-    "https://gh-proxy.com/https://github.com/liushQAQ/open-nvr-viewer/releases/download/v1.4.9/OpenNvrViewer-1.4.9-win-x64.zip",
-    "https://ghproxy.net/https://github.com/liushQAQ/open-nvr-viewer/releases/download/v1.4.9/OpenNvrViewer-1.4.9-win-x64.zip",
-    "https://github.com/liushQAQ/open-nvr-viewer/releases/download/v1.4.9/OpenNvrViewer-1.4.9-win-x64.zip"
+    "https://gh-proxy.com/https://github.com/liushQAQ/open-nvr-viewer/releases/download/v1.4.10/OpenNvrViewer-1.4.10-win-x64.zip",
+    "https://ghproxy.net/https://github.com/liushQAQ/open-nvr-viewer/releases/download/v1.4.10/OpenNvrViewer-1.4.10-win-x64.zip",
+    "https://github.com/liushQAQ/open-nvr-viewer/releases/download/v1.4.10/OpenNvrViewer-1.4.10-win-x64.zip"
   ],
-  "sha256": "846868d1be63be31d8896956cf5ef168f794539959e3cc0fe0c3ede0fb8af510",
+  "sha256": "63F245EE95FB25EB9F1D7638CF9A168F3F3B1A839FB78FFAB348F27A42329A7C",
   "page": "https://github.com/liushQAQ/open-nvr-viewer/releases/latest"
 }

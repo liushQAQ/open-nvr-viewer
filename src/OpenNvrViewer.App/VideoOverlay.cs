@@ -51,6 +51,7 @@ public static class VideoOverlay
 
     public static void Show(VideoView view, UIElement overlay)
     {
+        VideoSurface.Ensure(view);
         view.Content = overlay;
     }
 }

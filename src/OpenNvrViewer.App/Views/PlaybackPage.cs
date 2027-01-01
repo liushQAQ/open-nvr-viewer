@@ -128,6 +128,9 @@ public sealed class PlaybackPage : UserControl, IPage
     private bool _starting;
     private int _chunkSeq;
     private bool _scrubbing;
+    private bool _frameConfirmed;
+    private DispatcherTimer? _revealTimer;
+    private DispatcherTimer? _revealFallbackTimer;
 
     // timeline geometry (canvas pixels)
     private double _tlW, _tlH, _barW, _barY, _barH;
@@ -1127,16 +1130,16 @@ public sealed class PlaybackPage : UserControl, IPage
         _starting = true;
         try
         {
+            CancelReveal();
             bool hadVisibleVideo = _videoView.Visibility == Visibility.Visible && _videoView.IsVisible;
             ClearPausedFrame();
             if (hadVisibleVideo)
             {
-                // Cover the old picture with the spinner BEFORE detaching its player. Keep the
-                // VideoView visible so its LibVLC foreground overlay window stays alive and
-                // already aligned to the pane — toggling visibility here caused a white flash.
+                // Cover the old picture with the dark spinner BEFORE detaching its player. Keep
+                // the VideoView visible so its LibVLC foreground overlay window stays alive and
+                // already aligned to the pane. The veil stays up until the first new frame is out.
                 _loadingText.Text = Strings.T("pb.seeking");
                 _placeholder.Visibility = Visibility.Collapsed;
-                VideoOverlay.Hide(_videoView);
                 VideoOverlay.Show(_videoView, _loadingOverlay);
                 DestroyPlayer(collapseVideo: false, resetOverlay: false);
             }
@@ -1147,7 +1150,6 @@ public sealed class PlaybackPage : UserControl, IPage
                 _videoView.Background = Ui.Res("VideoBgBrush");
                 _videoView.Visibility = Visibility.Visible;
                 _videoView.UpdateLayout();
-                VideoOverlay.Hide(_videoView);
                 VideoOverlay.Show(_videoView, _loadingOverlay);
                 _videoView.UpdateLayout();
             }
@@ -1163,6 +1165,7 @@ public sealed class PlaybackPage : UserControl, IPage
             _paused = false;
             _autoAdvance = auto;
             _chunkVideo = false;
+            _frameConfirmed = false;
             _clockReady = false;
             _osdCalibrated = false;
             _voutSeen = false;
@@ -1562,11 +1565,78 @@ public sealed class PlaybackPage : UserControl, IPage
 
     private void OnVoutEvent(int seq)
     {
-        if (seq != _chunkSeq) return;
-        if (_voutSeen) return;
-        _voutSeen = true;
-        _voutWall = DateTime.Now;
-        Diag($"Vout seq={seq} elapsed={(DateTime.Now - _chunkLoadWall).TotalMilliseconds:0}ms");
+        Dispatcher.BeginInvoke(new Action(() =>
+        {
+            if (!_active || seq != _chunkSeq || _voutSeen) return;
+            _voutSeen = true;
+            _voutWall = DateTime.Now;
+            Diag($"Vout seq={seq} elapsed={(DateTime.Now - _chunkLoadWall).TotalMilliseconds:0}ms");
+        }));
+    }
+
+    private void CancelReveal()
+    {
+        _revealTimer?.Stop();
+        _revealTimer = null;
+        _revealFallbackTimer?.Stop();
+        _revealFallbackTimer = null;
+    }
+
+    /// <summary>Called by the snapshot loop once a real decoded frame exists for this chunk.</summary>
+    private void ConfirmFrame(int seq, MediaPlayer p)
+    {
+        if (!_active || seq != _chunkSeq || _paused || !ReferenceEquals(_player, p) || _frameConfirmed) return;
+        _frameConfirmed = true;
+        Diag($"frame confirmed seq={seq}");
+        ScheduleReveal(seq, 60);
+    }
+
+    /// <summary>
+    /// Keep the opaque dark spinner veil until a real video frame is on screen. LibVLC fires
+    /// Playing before its first frame is presented; removing the veil there exposed the
+    /// empty white native surface for a moment during start/seek/camera switch. The frame
+    /// confirmation comes from the snapshot capture in CalibrateClockAsync, which can only
+    /// produce a file after the decoder / video output has a picture.
+    /// </summary>
+    private void ScheduleReveal(int seq, int delayMs)
+    {
+        if (!_active || seq != _chunkSeq || !_frameConfirmed) return;
+        _revealTimer?.Stop();
+        var timer = new DispatcherTimer(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(delayMs) };
+        _revealTimer = timer;
+        timer.Tick += (_, _) =>
+        {
+            timer.Stop();
+            if (ReferenceEquals(_revealTimer, timer)) _revealTimer = null;
+            if (!_active || seq != _chunkSeq || _paused || _player == null || !_frameConfirmed) return;
+            Diag($"reveal frame seq={seq}");
+            VideoOverlay.Hide(_videoView);
+            _pauseImage.Visibility = Visibility.Collapsed;
+            _placeholder.Visibility = Visibility.Collapsed;
+            _videoView.Visibility = Visibility.Visible;
+            _fit.Refresh();
+        };
+        timer.Start();
+    }
+
+    /// <summary>Safety net only: if a device cannot take snapshots but keeps playing, reveal after 8s.</summary>
+    private void StartRevealFallback(int seq)
+    {
+        if (!_active || seq != _chunkSeq) return;
+        _revealFallbackTimer?.Stop();
+        var timer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(8) };
+        _revealFallbackTimer = timer;
+        timer.Tick += (_, _) =>
+        {
+            timer.Stop();
+            if (ReferenceEquals(_revealFallbackTimer, timer)) _revealFallbackTimer = null;
+            if (!_active || seq != _chunkSeq || _paused || _player == null || _frameConfirmed) return;
+            if (!_chunkVideo || !_voutSeen) return;
+            Diag($"reveal fallback seq={seq}");
+            _frameConfirmed = true;
+            ScheduleReveal(seq, 0);
+        };
+        timer.Start();
     }
 
     private void OnPlayerPlaying(int seq)
@@ -1582,11 +1652,11 @@ public sealed class PlaybackPage : UserControl, IPage
             var calNear = _chunkStart;
             float calRate = _rate;
             _ = Task.Run(() => CalibrateClockAsync(seq, calPlayer, calProto, calNear, calRate));
-            VideoOverlay.Hide(_videoView);
             _pauseImage.Visibility = Visibility.Collapsed;
             _placeholder.Visibility = Visibility.Collapsed;
             _videoView.Visibility = Visibility.Visible;
             _fit.Refresh();
+            StartRevealFallback(seq);
             try
             {
                 _player.SetRate(_rate);
@@ -1653,6 +1723,9 @@ public sealed class PlaybackPage : UserControl, IPage
                 try { if (File.Exists(img)) File.Delete(img); } catch { }
                 continue;
             }
+            // A stable non-empty snapshot proves a decoded frame exists in the video output;
+            // this is the earliest reliable moment to lift the dark loading veil.
+            _ = Dispatcher.BeginInvoke(new Action(() => ConfirmFrame(seq, p)));
             DateTime? osd = null;
             try
             {
@@ -1860,6 +1933,7 @@ public sealed class PlaybackPage : UserControl, IPage
     private void DestroyPlayer(bool collapseVideo = true, bool resetOverlay = true)
     {
         _chunkSeq++;
+        CancelReveal();
         _fit.Detach();
         var p = _player;
         _player = null;

@@ -149,6 +149,8 @@ public sealed class FullscreenWindow : Window
     private readonly VideoView _view = new();
     private readonly LiveSession _session;
     private readonly TextBlock _status;
+    private readonly Grid _loadingOverlay;
+    private readonly TextBlock _loadingText;
     private bool _disposed;
 
     public FullscreenWindow(CameraRef cr, bool sub, int volume)
@@ -192,6 +194,17 @@ public sealed class FullscreenWindow : Window
         root.Children.Add(bar);
 
         var host = new Grid { Background = Brushes.Black };
+        _loadingText = new TextBlock
+        {
+            Text = Strings.T("live.status.connecting"),
+            Foreground = Ui.Res("MutedBrush"),
+            FontSize = 13,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            Margin = new Thickness(0, 10, 0, 0)
+        };
+        _loadingOverlay = VideoOverlay.Veil(38, _loadingText);
+        _view.Background = Ui.Res("VideoBgBrush");
+        VideoOverlay.Show(_view, _loadingOverlay);
         host.Children.Add(_view);
         Grid.SetRow(host, 1);
         root.Children.Add(host);
@@ -220,6 +233,10 @@ public sealed class FullscreenWindow : Window
         }
         _status.Text = text;
         _status.Foreground = Ui.Res(colorKey);
+        _loadingText.Text = text;
+        bool playing = text == Strings.T("live.status.playing");
+        if (playing || string.IsNullOrEmpty(text)) VideoOverlay.Hide(_view);
+        else VideoOverlay.Show(_view, _loadingOverlay);
     }
 
     private void DisposeSession()

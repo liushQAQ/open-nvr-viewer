@@ -12,7 +12,7 @@
     <RootNamespace>OpenNvrViewer</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
-    <Version>1.4.9</Version>
+    <Version>1.4.10</Version>
     <Authors>liushQAQ</Authors>
     <Product>OpenNVR Viewer</Product>
     <Copyright>MIT License</Copyright>
