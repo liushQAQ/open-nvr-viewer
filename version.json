@@ -1,12 +1,12 @@
 {
-  "version": "1.4.12",
-  "notes": "新增隐藏摄像头的恢复入口：实时预览右上角出现「已隐藏 N」按钮，点开可见所有被「隐」掉的摄像头，可单独恢复或一键全部恢复；隐藏时底部也会提示恢复路径，不再一点就找不回来。",
-  "url": "https://aka.doubaocdn.com/s/L18yHU4JzC",
+  "version": "1.4.13",
+  "notes": "实时预览拼接画面支持拖动排序：按住任意画面标题拖到目标格位即可占据该位置（9 路、6 路或任意每页数量），顺序自动保存、重启后保留；重排只移动已播放的画面，不重连、不断流、不闪白屏。",
+  "url": "https://aka.doubaocdn.com/s/y5NnZOPfq2",
   "mirrors": [
-    "https://gh-proxy.com/https://github.com/liushQAQ/open-nvr-viewer/releases/download/v1.4.12/OpenNvrViewer-1.4.12-win-x64.zip",
-    "https://ghproxy.net/https://github.com/liushQAQ/open-nvr-viewer/releases/download/v1.4.12/OpenNvrViewer-1.4.12-win-x64.zip",
-    "https://github.com/liushQAQ/open-nvr-viewer/releases/download/v1.4.12/OpenNvrViewer-1.4.12-win-x64.zip"
+    "https://gh-proxy.com/https://github.com/liushQAQ/open-nvr-viewer/releases/download/v1.4.13/OpenNvrViewer-1.4.13-win-x64.zip",
+    "https://ghproxy.net/https://github.com/liushQAQ/open-nvr-viewer/releases/download/v1.4.13/OpenNvrViewer-1.4.13-win-x64.zip",
+    "https://github.com/liushQAQ/open-nvr-viewer/releases/download/v1.4.13/OpenNvrViewer-1.4.13-win-x64.zip"
   ],
-  "sha256": "D9A0E84BB8A4D3FF4083C003FA11B6F0FA6E56317B4630DB836B64F1B9165451",
+  "sha256": "7AE1E23F453A7A159F732A2E331FF7B77493B612D534E66B66EF4AB6D7F1D5A1",
   "page": "https://github.com/liushQAQ/open-nvr-viewer/releases/latest"
 }

@@ -52,6 +52,7 @@ public sealed class LivePage : UserControl, IPage
     private int _layoutGen;
     private bool _focusMode;
     private CameraTile? _focusTile;
+    private CameraTile? _dropTargetTile;
 
     public bool IsFocusMode => _focusMode;
 
@@ -471,8 +472,22 @@ public sealed class LivePage : UserControl, IPage
         t.LayoutChanged += ApplyLayout;
         t.FullscreenRequested += HandleFullscreenRequested;
         t.DropRequested += srcId => HandleDrop(srcId, cr.Camera.Id);
+        t.DragHovered += tt => SetDropTargetTile(tt);
+        t.DragLeft += tt =>
+        {
+            if (ReferenceEquals(_dropTargetTile, tt)) SetDropTargetTile(null);
+        };
+        t.DragEnded += _ => SetDropTargetTile(null);
         _tiles[cr.Camera.Id] = t;
         return t;
+    }
+
+    private void SetDropTargetTile(CameraTile? tile)
+    {
+        if (ReferenceEquals(_dropTargetTile, tile)) return;
+        _dropTargetTile?.SetDropTarget(false);
+        _dropTargetTile = tile;
+        _dropTargetTile?.SetDropTarget(true);
     }
 
     /// <summary>
@@ -500,6 +515,7 @@ public sealed class LivePage : UserControl, IPage
 
     private void DisposeAllTiles()
     {
+        SetDropTargetTile(null);
         foreach (var t in _tiles.Values)
         {
             try { t.Stop(); } catch { }
@@ -1000,18 +1016,33 @@ public sealed class LivePage : UserControl, IPage
 
     private void HandleDrop(string sourceId, string targetId)
     {
-        var all = AppState.AllCameras().Select(x => x.Camera).ToList();
-        var src = all.FirstOrDefault(c => c.Id == sourceId);
-        var dst = all.FirstOrDefault(c => c.Id == targetId);
-        if (src == null || dst == null) return;
-        all.Remove(src);
-        var idx = all.IndexOf(dst);
-        if (idx < 0) idx = all.Count;
-        all.Insert(idx, src);
-        for (int i = 0; i < all.Count; i++) all[i].Order = i;
-        foreach (var d in AppState.Data.Devices)
-            d.Cameras = d.Cameras.OrderBy(c => c.Order).ToList();
+        SetDropTargetTile(null);
+        if (sourceId == targetId || _pollActive || _singleMode || _focusMode || _hidden) return;
+
+        // Locate the dragged tile and its target slot as currently displayed on this page.
+        int srcIndex = -1, dstIndex = -1;
+        for (int i = 0; i < _grid.Children.Count; i++)
+        {
+            if (_grid.Children[i] is not CameraTile t) continue;
+            if (t.Camera.Id == sourceId) srcIndex = i;
+            if (t.Camera.Id == targetId) dstIndex = i;
+        }
+        if (srcIndex < 0 || dstIndex < 0 || srcIndex == dstIndex) return;
+
+        // Persist the new order (destination tile's slot, preserving cameras outside this directory).
+        if (!CameraReorder.MoveToSlot(AppState.Data, AppState.Settings.LiveGroupId, sourceId, targetId)) return;
         try { AppState.Save(); } catch { }
-        ReloadCameras();
+        _cams = AppState.AllCameras().OrderBy(c => c.Camera.Order).ToList();
+
+        // Reorder the existing tile in place: keep every VideoView/LiveSession alive, so no
+        // reconnect, no white flash and no stream interruption.
+        if (_grid.Children[srcIndex] is CameraTile srcTile)
+        {
+            _grid.Children.Remove(srcTile);
+            _grid.Children.Insert(Math.Min(dstIndex, _grid.Children.Count), srcTile);
+            RefreshSingleCombo();
+            HighlightSelection();
+            AppState.Toast(Strings.T("live.moved.toast", srcTile.Camera.Name, dstIndex + 1));
+        }
     }
 }

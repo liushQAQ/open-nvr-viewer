@@ -82,6 +82,8 @@ public static class Strings
         ["live.hidden.restored"] = ("已恢复显示：{0}", "Restored: {0}"),
         ["live.hidden.restoreAll"] = ("全部恢复显示", "Restore all"),
         ["live.hidden.restoreAllDone"] = ("已恢复全部隐藏摄像头", "All hidden cameras restored"),
+        ["live.tip.drag"] = ("按住拖动调整画面顺序（拖到目标画面的位置）", "Hold and drag to reorder (drop on the target tile)"),
+        ["live.moved.toast"] = ("已将「{0}」移到第 {1} 位", "Moved “{0}” to position {1}"),
         ["live.tip.reconnect"] = ("重新连接", "Reconnect"),
         ["live.tip.zoom"] = ("循环数字缩放 1×→2×→3×→4×→6×→8×", "Cycle digital zoom 1×→2×→3×→4×→6×→8×"),
         ["live.status.connecting"] = ("连接中…", "Connecting…"),

@@ -32,6 +32,9 @@ public sealed class CameraTile : Border
     private bool _selected;
     private bool _focusMode;
     private Point _dragStart;
+    private bool _dragArmed;
+    private bool _dragging;
+    private bool _dropTarget;
     private bool _disposed;
     private bool _wantLive;
     private bool _pendingStart;
@@ -44,6 +47,9 @@ public sealed class CameraTile : Border
     public event Action? LayoutChanged;
     public event Action<CameraTile>? FullscreenRequested;
     public event Action<string>? DropRequested; // source camera id dropped onto this tile
+    public event Action<CameraTile>? DragHovered;
+    public event Action<CameraTile>? DragLeft;
+    public event Action<CameraTile>? DragEnded;
 
     public CameraTile(CameraRef cr, int volume)
     {
@@ -73,7 +79,9 @@ public sealed class CameraTile : Border
             Padding = new Thickness(7, 3, 7, 3),
             CornerRadius = new CornerRadius(7, 7, 0, 0),
             BorderBrush = Ui.Res("LineBrush"),
-            BorderThickness = new Thickness(0, 0, 0, 1)
+            BorderThickness = new Thickness(0, 0, 0, 1),
+            Cursor = Cursors.SizeAll,
+            ToolTip = Strings.T("live.tip.drag")
         };
         var hsp = new StackPanel();
 
@@ -87,7 +95,12 @@ public sealed class CameraTile : Border
         DockPanel.SetDock(statusSp, Dock.Right);
         _nameText = Ui.Txt(cr.Camera.Name, 13, "TextBrush", true);
         _nameText.Margin = new Thickness(0, 0, 8, 0);
+        var grip = Ui.Txt("⋮⋮", 12, "MutedBrush");
+        grip.Margin = new Thickness(0, 0, 6, 0);
+        grip.Cursor = Cursors.SizeAll;
+        grip.ToolTip = Strings.T("live.tip.drag");
         topRow.Children.Add(statusSp);
+        topRow.Children.Add(grip);
         topRow.Children.Add(_nameText);
         hsp.Children.Add(topRow);
 
@@ -150,34 +163,49 @@ public sealed class CameraTile : Border
         {
             SelectRequested?.Invoke(this);
         };
-        header.MouseLeftButtonDown += (_, e) =>
+        header.PreviewMouseLeftButtonDown += (_, e) =>
         {
+            if (IsInsideButton(e.OriginalSource as DependencyObject)) return;
             SelectRequested?.Invoke(this);
             _dragStart = e.GetPosition(this);
+            _dragArmed = true;
         };
-        header.MouseMove += (_, e) =>
+        header.PreviewMouseLeftButtonUp += (_, _) => _dragArmed = false;
+        header.PreviewMouseMove += (_, e) =>
         {
-            if (e.LeftButton == MouseButtonState.Pressed &&
-                (e.GetPosition(this) - _dragStart).Length > 12)
+            if (!_dragArmed || _dragging || e.LeftButton != MouseButtonState.Pressed) return;
+            if ((e.GetPosition(this) - _dragStart).Length <= 12) return;
+            _dragArmed = false;
+            _dragging = true;
+            try
             {
-                try
-                {
-                    DragDrop.DoDragDrop(this, new DataObject(DragFormat, Camera.Id), DragDropEffects.Move);
-                }
-                catch { }
+                DragDrop.DoDragDrop(this, new DataObject(DragFormat, Camera.Id), DragDropEffects.Move);
+            }
+            catch { }
+            finally
+            {
+                _dragging = false;
+                DragEnded?.Invoke(this);
             }
         };
         DragOver += (_, e) =>
         {
-            e.Effects = e.Data.GetDataPresent(DragFormat) ? DragDropEffects.Move : DragDropEffects.None;
+            string? src = e.Data.GetDataPresent(DragFormat) ? e.Data.GetData(DragFormat) as string : null;
+            bool ok = !string.IsNullOrEmpty(src) && src != Camera.Id;
+            e.Effects = ok ? DragDropEffects.Move : DragDropEffects.None;
+            if (ok) DragHovered?.Invoke(this);
             e.Handled = true;
         };
+        DragLeave += (_, _) => DragLeft?.Invoke(this);
         Drop += (_, e) =>
         {
-            if (e.Data.GetData(DragFormat) is string src && !string.IsNullOrEmpty(src) && src != Camera.Id)
+            if (e.Data.GetDataPresent(DragFormat) &&
+                e.Data.GetData(DragFormat) is string src &&
+                !string.IsNullOrEmpty(src) && src != Camera.Id)
             {
                 DropRequested?.Invoke(src);
             }
+            DragLeft?.Invoke(this);
             e.Handled = true;
         };
 
@@ -190,6 +218,16 @@ public sealed class CameraTile : Border
         var b = Ui.Btn(text, "TileButton", tooltip);
         b.Click += onClick;
         return b;
+    }
+
+    private static bool IsInsideButton(DependencyObject? source)
+    {
+        while (source != null)
+        {
+            if (source is Button) return true;
+            source = VisualTreeHelper.GetParent(source);
+        }
+        return false;
     }
 
     private void OnSessionStatus(string text, string colorKey)
@@ -275,8 +313,22 @@ public sealed class CameraTile : Border
     {
         if (_selected == selected) return;
         _selected = selected;
-        BorderBrush = selected ? Ui.Res("AccentBrush") : Ui.Res("LineBrush");
-        UpdateName();
+        UpdateBorder();
+    }
+
+    /// <summary>Highlight this tile while a dragged tile is hovering over it.</summary>
+    public void SetDropTarget(bool on)
+    {
+        if (_dropTarget == on) return;
+        _dropTarget = on;
+        UpdateBorder();
+    }
+
+    private void UpdateBorder()
+    {
+        BorderBrush = _dropTarget
+            ? Ui.Res("DropTargetBrush")
+            : _selected ? Ui.Res("AccentBrush") : Ui.Res("LineBrush");
     }
 
     private void UpdateName()

@@ -10,6 +10,7 @@
   <SolidColorBrush x:Key="MutedBrush" Color="#93A0B4"/>
   <SolidColorBrush x:Key="AccentBrush" Color="#F0A020"/>
   <SolidColorBrush x:Key="AccentFgBrush" Color="#1A1204"/>
+  <SolidColorBrush x:Key="DropTargetBrush" Color="#3ABEFF"/>
   <SolidColorBrush x:Key="DangerBrush" Color="#E5484D"/>
   <SolidColorBrush x:Key="DangerBgBrush" Color="#3A1D20"/>
   <SolidColorBrush x:Key="OkBrush" Color="#39C77D"/>

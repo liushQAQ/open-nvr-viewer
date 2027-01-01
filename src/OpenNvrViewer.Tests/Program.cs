@@ -40,6 +40,7 @@ internal static class Program
         Run("DahuaParsing", TestDahuaParsing);
         Run("PollingPlanner", TestPollingPlanner);
         Run("GroupsAndPlans", TestGroupsAndPlans);
+        Run("CameraReorder", TestCameraReorder);
         Run("UniviewNames", TestUniviewNames);
         Run("PlaybackUrls", TestPlaybackUrls);
         Run("UpdateManifest", TestUpdateManifest);
@@ -1103,6 +1104,40 @@ internal static class Program
         {
             try { Directory.Delete(dir, true); } catch { }
         }
+    }
+
+    private static void TestCameraReorder()
+    {
+        var d1 = new DeviceConfig { Id = "dev1", Name = "NVR1" };
+        d1.Cameras.Add(new CameraConfig { Id = "a", Order = 0 });
+        d1.Cameras.Add(new CameraConfig { Id = "b", Order = 1 });
+        d1.Cameras.Add(new CameraConfig { Id = "c", Order = 2 });
+        var d2 = new DeviceConfig { Id = "dev2", Name = "NVR2" };
+        d2.Cameras.Add(new CameraConfig { Id = "x", Order = 3 });
+        d2.Cameras.Add(new CameraConfig { Id = "y", Order = 4 });
+        var data = new AppData { Devices = new List<DeviceConfig> { d1, d2 } };
+        string Order() => string.Join("", data.Devices.SelectMany(d => d.Cameras).OrderBy(c => c.Order).Select(c => c.Id));
+
+        // Drag first tile onto the third tile's slot: lands third, target shifts up one.
+        Assert(CameraReorder.MoveToSlot(data, "", "a", "c"), "reorder move forward");
+        Eq("bcaxy", Order(), "drag first onto third slot");
+        // Drag last-of-directory onto first tile: lands first.
+        Assert(CameraReorder.MoveToSlot(data, "", "c", "b"), "reorder move backward");
+        Eq("cbaxy", Order(), "drag later onto first slot");
+        // Drag onto itself / unknown id is a no-op.
+        Assert(!CameraReorder.MoveToSlot(data, "", "c", "c"), "self drop ignored");
+        Assert(!CameraReorder.MoveToSlot(data, "", "c", "missing"), "unknown target ignored");
+        Eq("cbaxy", Order(), "no-op drops keep order");
+
+        // Only cameras inside a directory move; other directory slots stay in place.
+        data.Groups.Add(new CameraGroup { Id = "g1", Name = "G1", CameraIds = new List<string> { "a", "b", "y" } });
+        Assert(CameraReorder.MoveToSlot(data, "g1", "a", "y"), "group reorder");
+        var inGroup = CameraSelection.CamerasInGroup(data, "g1").Select(c => c.Camera.Id).ToList();
+        Eq("bya", string.Join("", inGroup), "group-relative order after drag");
+        var all = data.Devices.SelectMany(d => d.Cameras).OrderBy(c => c.Order).Select(c => c.Id).ToList();
+        Eq("c", all[0], "outside camera at first global slot preserved");
+        Eq("x", all[3], "outside camera at later global slot preserved");
+        Eq(5, all.Count, "all cameras preserved");
     }
 
     /// <summary>Mock Dahua CGI device: NVR with 3 channels; /onvif and /ISAPI answer 404.</summary>
