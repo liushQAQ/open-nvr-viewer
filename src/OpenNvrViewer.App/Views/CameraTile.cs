@@ -1,6 +1,7 @@
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
@@ -23,14 +24,20 @@ public sealed class CameraTile : Border
     private readonly Grid _videoHost = new();
     private readonly TextBlock _nameText;
     private readonly TextBlock _statusText;
+    private readonly TextBlock _zoomText;
     private readonly TextBlock _placeholder;
     private readonly Ellipse _dot;
-    private readonly Button _btnPlay, _btnStream, _btnSnap, _btnFloat, _btnFull, _btnHide, _btnReconnect;
+    private readonly Button _btnPlay, _btnStream, _btnSnap, _btnFloat, _btnFull, _btnHide, _btnReconnect, _btnMore, _btnFav;
     private readonly Grid _loadingOverlay;
     private readonly TextBlock _loadingText;
     private readonly LiveSession _session;
+    private Popup? _morePopup;
     private bool _selected;
     private bool _focusMode;
+    private bool _dragEnabled = true;
+    private bool _zoomEnabled;
+    private bool _highQualityView;
+    private float _zoom = 1f;
     private Point _dragStart;
     private bool _dragArmed;
     private bool _dragging;
@@ -50,6 +57,8 @@ public sealed class CameraTile : Border
     public event Action<CameraTile>? DragHovered;
     public event Action<CameraTile>? DragLeft;
     public event Action<CameraTile>? DragEnded;
+    public event Action<CameraTile, string, string>? StatusUpdated;
+    public event Action? FavoriteChanged;
 
     public CameraTile(CameraRef cr, int volume)
     {
@@ -90,8 +99,12 @@ public sealed class CameraTile : Border
         _dot = new Ellipse { Width = 8, Height = 8, Fill = Ui.Res("MutedBrush"), VerticalAlignment = VerticalAlignment.Center };
         _statusText = Ui.Txt(Strings.T("live.status.connecting"), 11, "MutedBrush");
         _statusText.Margin = new Thickness(4, 0, 0, 0);
+        _zoomText = Ui.Txt("", 11, "AccentBrush", true);
+        _zoomText.Margin = new Thickness(6, 0, 0, 0);
+        _zoomText.Visibility = Visibility.Collapsed;
         statusSp.Children.Add(_dot);
         statusSp.Children.Add(_statusText);
+        statusSp.Children.Add(_zoomText);
         DockPanel.SetDock(statusSp, Dock.Right);
         _nameText = Ui.Txt(cr.Camera.Name, 13, "TextBrush", true);
         _nameText.Margin = new Thickness(0, 0, 8, 0);
@@ -108,17 +121,17 @@ public sealed class CameraTile : Border
         _btnPlay = MakeTileButton(Strings.T("live.btn.play"), Strings.T("live.tip.play"), (_, _) => OnPlayPauseClick());
         _btnStream = MakeTileButton("主", Strings.T("live.tip.stream"), (_, _) => OnStreamClick());
         _btnSnap = MakeTileButton("抓", Strings.T("live.tip.snapshot"), (_, _) => Snapshot());
-        _btnFloat = MakeTileButton("浮", Strings.T("live.tip.float"), (_, _) => OpenFloating());
         _btnFull = MakeTileButton("全", Strings.T("live.tip.fullscreen"), (_, _) => FullscreenRequested?.Invoke(this));
-        _btnHide = MakeTileButton("隐", Strings.T("live.tip.hide"), OnHideClick);
-        _btnReconnect = MakeTileButton("↻", Strings.T("live.tip.reconnect"), (_, _) => _session.Reconnect());
+        _btnMore = MakeTileButton("⋯", Strings.T("live.tip.more"), (_, _) => ToggleMorePopup());
+        _btnFloat = MakeTileButton(Strings.T("live.menu.float"), Strings.T("live.tip.float"), (_, _) => { CloseMorePopup(); OpenFloating(); });
+        _btnHide = MakeTileButton(Strings.T("live.menu.hide"), Strings.T("live.tip.hide"), OnHideClick);
+        _btnReconnect = MakeTileButton(Strings.T("live.menu.reconnect"), Strings.T("live.tip.reconnect"), (_, _) => { CloseMorePopup(); OnReconnectClick(); });
+        _btnFav = MakeTileButton(Strings.T("live.menu.favAdd"), Strings.T("live.menu.favAdd"), OnFavoriteClick);
         btnRow.Children.Add(_btnPlay);
         btnRow.Children.Add(_btnStream);
         btnRow.Children.Add(_btnSnap);
-        btnRow.Children.Add(_btnFloat);
         btnRow.Children.Add(_btnFull);
-        btnRow.Children.Add(_btnHide);
-        btnRow.Children.Add(_btnReconnect);
+        btnRow.Children.Add(_btnMore);
         hsp.Children.Add(btnRow);
 
         header.Child = hsp;
@@ -154,6 +167,31 @@ public sealed class CameraTile : Border
         VideoOverlay.Show(_videoView, _loadingOverlay);
         _videoView.Visibility = Visibility.Collapsed;
         _videoHost.Children.Add(_videoView);
+        _videoHost.MouseLeftButtonDown += (_, e) =>
+        {
+            SelectRequested?.Invoke(this);
+            if (e.ClickCount == 2) HandleDoubleClick();
+        };
+        _videoHost.MouseWheel += (_, e) =>
+        {
+            if (TryHandleWheel(e)) e.Handled = true;
+        };
+        VideoOverlay.HookInput(_videoView, win =>
+        {
+            win.PreviewMouseLeftButtonDown += (_, e) =>
+            {
+                SelectRequested?.Invoke(this);
+                if (e.ClickCount == 2)
+                {
+                    HandleDoubleClick();
+                    e.Handled = true;
+                }
+            };
+            win.PreviewMouseWheel += (_, e) =>
+            {
+                if (TryHandleWheel(e)) e.Handled = true;
+            };
+        });
 
         Grid.SetRow(_videoHost, 1);
         root.Children.Add(_videoHost);
@@ -162,18 +200,25 @@ public sealed class CameraTile : Border
         MouseLeftButtonDown += (_, e) =>
         {
             SelectRequested?.Invoke(this);
+            if (e.ClickCount == 2) HandleDoubleClick();
         };
         header.PreviewMouseLeftButtonDown += (_, e) =>
         {
             if (IsInsideButton(e.OriginalSource as DependencyObject)) return;
             SelectRequested?.Invoke(this);
+            if (e.ClickCount == 2)
+            {
+                HandleDoubleClick();
+                e.Handled = true;
+                return;
+            }
             _dragStart = e.GetPosition(this);
             _dragArmed = true;
         };
         header.PreviewMouseLeftButtonUp += (_, _) => _dragArmed = false;
         header.PreviewMouseMove += (_, e) =>
         {
-            if (!_dragArmed || _dragging || e.LeftButton != MouseButtonState.Pressed) return;
+            if (!_dragEnabled || !_dragArmed || _dragging || e.LeftButton != MouseButtonState.Pressed) return;
             if ((e.GetPosition(this) - _dragStart).Length <= 12) return;
             _dragArmed = false;
             _dragging = true;
@@ -238,6 +283,11 @@ public sealed class CameraTile : Border
             Dispatcher.BeginInvoke(new Action(() => OnSessionStatus(text, colorKey)));
             return;
         }
+        if (text == Strings.T("live.status.connecting") && _zoom > 1.01f)
+        {
+            _zoom = 1f;
+            UpdateZoomBadge();
+        }
         _statusText.Text = text;
         _statusText.Foreground = Ui.Res(colorKey);
         _dot.Fill = Ui.Res(colorKey);
@@ -251,6 +301,29 @@ public sealed class CameraTile : Border
         // VideoOverlay toggles through a sentinel so clearing actually reaches LibVLCSharp.
         if (playing || string.IsNullOrEmpty(text)) VideoOverlay.Hide(_videoView);
         else VideoOverlay.Show(_videoView, _loadingOverlay);
+        StatusUpdated?.Invoke(this, text, colorKey);
+    }
+
+    /// <summary>Requested stream for the current view, respecting the optional single-view main switch.</summary>
+    private bool WantSubStream()
+    {
+        bool wantSub = AppState.Settings.PreferSubStream && !string.IsNullOrWhiteSpace(Camera.SubUri);
+        if (_highQualityView && AppState.Settings.AutoMainOnSingle &&
+            !string.IsNullOrWhiteSpace(Camera.MainUri))
+            wantSub = false;
+        return wantSub;
+    }
+
+    public void SetHighQualityView(bool on)
+    {
+        if (_highQualityView == on) return;
+        _highQualityView = on;
+        if (_disposed || !_session.IsLive) return;
+        bool wantSub = WantSubStream();
+        if (_session.UseSub == wantSub) return;
+        ResetZoom();
+        _session.Start(wantSub, _volume);
+        ApplyButtonStates();
     }
 
     public void Start()
@@ -271,14 +344,14 @@ public sealed class CameraTile : Border
                 {
                     _pendingStart = false;
                     if (_disposed || !_wantLive || _session.IsLive) return;
-                    _session.Start(AppState.Settings.PreferSubStream, _volume);
+                    _session.Start(WantSubStream(), _volume);
                     ApplyButtonStates();
                 }), DispatcherPriority.Background);
             }
             ApplyButtonStates();
             return;
         }
-        _session.Start(AppState.Settings.PreferSubStream, _volume);
+        _session.Start(WantSubStream(), _volume);
         ApplyButtonStates();
     }
 
@@ -286,6 +359,7 @@ public sealed class CameraTile : Border
     {
         if (_disposed) return;
         if (!_session.IsLive) return; // a paused tile must not start just because reconnect was clicked
+        ResetZoom();
         _session.Reconnect();
         ApplyButtonStates();
     }
@@ -294,15 +368,18 @@ public sealed class CameraTile : Border
     public void ApplyStreamPreference()
     {
         if (_disposed || !_session.IsLive) return;
-        bool wantSub = AppState.Settings.PreferSubStream && !string.IsNullOrWhiteSpace(Camera.SubUri);
+        bool wantSub = WantSubStream();
         if (_session.UseSub == wantSub) return;
-        _session.Start(AppState.Settings.PreferSubStream, _volume);
+        ResetZoom();
+        _session.Start(wantSub, _volume);
         ApplyButtonStates();
     }
 
     public void Stop()
     {
         _wantLive = false;
+        _zoom = 1f;
+        UpdateZoomBadge();
         _session.Stop();
         VideoOverlay.Hide(_videoView);
         _videoView.Visibility = Visibility.Collapsed;
@@ -333,7 +410,7 @@ public sealed class CameraTile : Border
 
     private void UpdateName()
     {
-        _nameText.Text = Camera.Name + (Camera.ExcludeFromMosaic ? " · 隐" : "");
+        _nameText.Text = (Camera.Favorite ? "★ " : "") + Camera.Name + (Camera.ExcludeFromMosaic ? " · 隐" : "");
     }
 
     private void ApplyButtonStates()
@@ -343,7 +420,10 @@ public sealed class CameraTile : Border
         _btnStream.Content = _session.IsLive && _session.UseSub ? "辅" : "主";
         _btnStream.Style = Ui.Style(_session.IsLive && _session.UseSub ? "TileButtonOn" : "TileButton");
 
+        _btnHide.Content = Strings.T(Camera.ExcludeFromMosaic ? "live.menu.show" : "live.menu.hide");
         _btnHide.Style = Ui.Style(Camera.ExcludeFromMosaic ? "TileButtonOn" : "TileButton");
+        _btnFav.Content = Strings.T(Camera.Favorite ? "live.menu.favRemove" : "live.menu.favAdd");
+        _btnFav.Style = Ui.Style(Camera.Favorite ? "TileButtonOn" : "TileButton");
         UpdateName();
     }
 
@@ -370,6 +450,18 @@ public sealed class CameraTile : Border
         Margin = on ? new Thickness(0) : new Thickness(4);
     }
 
+    public void SetDragEnabled(bool on)
+    {
+        _dragEnabled = on;
+        if (!on) _dragArmed = false;
+    }
+
+    public void SetZoomEnabled(bool on)
+    {
+        _zoomEnabled = on;
+        if (!on) ResetZoom();
+    }
+
     private void OnPlayPauseClick()
     {
         if (_session.IsLive) Stop(); else Start();
@@ -379,18 +471,124 @@ public sealed class CameraTile : Border
     private void OnStreamClick()
     {
         if (!_session.IsLive) return;
+        ResetZoom();
         _session.SwitchStream();
         ApplyButtonStates();
     }
 
+    private void OnReconnectClick()
+    {
+        if (_session.IsLive)
+        {
+            ResetZoom();
+            _session.Reconnect();
+            ApplyButtonStates();
+        }
+    }
+
+    private bool TryHandleWheel(MouseWheelEventArgs e)
+    {
+        if (!_zoomEnabled || !_session.IsLive) return false;
+        float factor = e.Delta > 0 ? 1.25f : 0.8f;
+        float next = Math.Clamp(_zoom * factor, 1f, 8f);
+        if (Math.Abs(next - _zoom) < 0.01f) return true;
+        _zoom = next;
+        _session.Zoom = _zoom;
+        UpdateZoomBadge();
+        return true;
+    }
+
+    private void UpdateZoomBadge()
+    {
+        bool on = _zoom > 1.01f;
+        _zoomText.Text = on ? $"{_zoom:0.#}×" : "";
+        _zoomText.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void ResetZoom()
+    {
+        if (_zoom > 1.01f)
+        {
+            _zoom = 1f;
+            try { _session.Zoom = 1f; } catch { }
+        }
+        UpdateZoomBadge();
+    }
+
+    private void HandleDoubleClick()
+    {
+        if (_zoom > 1.01f)
+        {
+            ResetZoom();
+            return;
+        }
+        FullscreenRequested?.Invoke(this);
+    }
+
+    private void ToggleMorePopup()
+    {
+        if (_morePopup != null && _morePopup.IsOpen)
+        {
+            _morePopup.IsOpen = false;
+            return;
+        }
+        if (_morePopup == null)
+        {
+            var stack = new StackPanel { Width = 142 };
+            foreach (var b in new[] { _btnFloat, _btnHide, _btnReconnect, _btnFav })
+            {
+                b.HorizontalAlignment = HorizontalAlignment.Stretch;
+                b.Margin = new Thickness(0, 0, 0, 5);
+                b.Padding = new Thickness(10, 6, 10, 6);
+                b.FontSize = 12;
+                stack.Children.Add(b);
+            }
+            var border = new Border
+            {
+                Background = Ui.Res("PanelBrush"),
+                BorderBrush = Ui.Res("LineBrush"),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(8),
+                Padding = new Thickness(8),
+                Child = stack
+            };
+            _morePopup = new Popup
+            {
+                PlacementTarget = _btnMore,
+                Placement = PlacementMode.Bottom,
+                StaysOpen = false,
+                AllowsTransparency = true,
+                VerticalOffset = 4,
+                Child = border
+            };
+        }
+        _morePopup.IsOpen = true;
+    }
+
+    private void CloseMorePopup()
+    {
+        if (_morePopup != null) _morePopup.IsOpen = false;
+    }
+
     private void OnHideClick(object sender, RoutedEventArgs e)
     {
+        CloseMorePopup();
         Camera.ExcludeFromMosaic = !Camera.ExcludeFromMosaic;
         try { AppState.Save(); } catch { }
         ApplyButtonStates();
         LayoutChanged?.Invoke();
         if (Camera.ExcludeFromMosaic)
             AppState.Toast(Strings.T("live.hidden.toast", Camera.Name));
+    }
+
+    private void OnFavoriteClick(object sender, RoutedEventArgs e)
+    {
+        CloseMorePopup();
+        Camera.Favorite = !Camera.Favorite;
+        try { AppState.Save(); } catch { }
+        ApplyButtonStates();
+        FavoriteChanged?.Invoke();
+        AppState.Toast(Strings.T(Camera.Favorite ? "live.fav.added" : "live.fav.removed", Camera.Name));
     }
 
     public void Snapshot()
@@ -429,6 +627,7 @@ public sealed class CameraTile : Border
         if (_disposed) return;
         _disposed = true;
         _wantLive = false;
+        CloseMorePopup();
         _session.Dispose();
     }
 }

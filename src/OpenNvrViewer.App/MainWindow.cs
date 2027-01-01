@@ -54,7 +54,9 @@ public sealed class MainWindow : Window
     private bool _trayBalloonShown;
     private bool _suspended;
     private bool _liveFocusActive;
+    private bool _dutyActive;
     private WindowState _preFocusState = WindowState.Normal;
+    private WindowState _preDutyState = WindowState.Normal;
 
     public MainWindow(SettingsStore store)
     {
@@ -358,11 +360,48 @@ public sealed class MainWindow : Window
         }
     }
 
+    /// <summary>
+    /// Clean wall-mode chrome: hide sidebar/header/status bar and maximize, while leaving the
+    /// existing live tiles and their streams untouched (no reconnect, no extra bandwidth).
+    /// </summary>
+    public void SetDutyMode(bool on)
+    {
+        if (_dutyActive == on) return;
+        _dutyActive = on;
+        if (on)
+        {
+            _preDutyState = WindowState == WindowState.Minimized ? WindowState.Normal : WindowState;
+            _sidebar.Visibility = Visibility.Collapsed;
+            _header.Visibility = Visibility.Collapsed;
+            _statusBar.Visibility = Visibility.Collapsed;
+            _rootGrid.ColumnDefinitions[0].Width = new GridLength(0);
+            _mainGrid.RowDefinitions[0].Height = new GridLength(0);
+            _mainGrid.RowDefinitions[2].Height = new GridLength(0);
+            if (WindowState != WindowState.Maximized) WindowState = WindowState.Maximized;
+        }
+        else
+        {
+            _sidebar.Visibility = Visibility.Visible;
+            _header.Visibility = Visibility.Visible;
+            _statusBar.Visibility = Visibility.Visible;
+            _rootGrid.ColumnDefinitions[0].Width = new GridLength(190);
+            _mainGrid.RowDefinitions[0].Height = new GridLength(54);
+            _mainGrid.RowDefinitions[2].Height = new GridLength(30);
+            if (_preDutyState != WindowState.Maximized) WindowState = _preDutyState;
+        }
+    }
+
     protected override void OnPreviewKeyDown(KeyEventArgs e)
     {
         if (e.Key == Key.Escape && _live.IsFocusMode)
         {
             _live.ExitFocus();
+            e.Handled = true;
+            return;
+        }
+        if (e.Key == Key.Escape && _live.IsDutyMode)
+        {
+            _live.ExitDutyMode();
             e.Handled = true;
             return;
         }

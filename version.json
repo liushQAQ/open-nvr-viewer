@@ -1,12 +1,12 @@
 {
-  "version": "1.4.13",
-  "notes": "实时预览拼接画面支持拖动排序：按住任意画面标题拖到目标格位即可占据该位置（9 路、6 路或任意每页数量），顺序自动保存、重启后保留；重排只移动已播放的画面，不重连、不断流、不闪白屏。",
-  "url": "https://aka.doubaocdn.com/s/y5NnZOPfq2",
+  "version": "1.4.14",
+  "notes": "目录级布局记忆：每个目录独立保存列数、每页路数、拼接/单画面、页码和选中摄像头，切换目录与重启后自动恢复；单画面新增摄像头搜索与收藏置顶；卡片按钮精简为 播/停·主/辅·抓·全·⋯，更多菜单收纳悬浮/隐藏/重连/收藏；单画面与全屏支持鼠标滚轮 1×–8× 缩放、双击复位；新增大屏值守模式（不新增连接与带宽，Esc 退出）；可选单画面自动切主码流（默认关闭）。",
+  "url": "https://aka.doubaocdn.com/s/UmS540etvG",
   "mirrors": [
-    "https://gh-proxy.com/https://github.com/liushQAQ/open-nvr-viewer/releases/download/v1.4.13/OpenNvrViewer-1.4.13-win-x64.zip",
-    "https://ghproxy.net/https://github.com/liushQAQ/open-nvr-viewer/releases/download/v1.4.13/OpenNvrViewer-1.4.13-win-x64.zip",
-    "https://github.com/liushQAQ/open-nvr-viewer/releases/download/v1.4.13/OpenNvrViewer-1.4.13-win-x64.zip"
+    "https://gh-proxy.com/https://github.com/liushQAQ/open-nvr-viewer/releases/download/v1.4.14/OpenNvrViewer-1.4.14-win-x64.zip",
+    "https://ghproxy.net/https://github.com/liushQAQ/open-nvr-viewer/releases/download/v1.4.14/OpenNvrViewer-1.4.14-win-x64.zip",
+    "https://github.com/liushQAQ/open-nvr-viewer/releases/download/v1.4.14/OpenNvrViewer-1.4.14-win-x64.zip"
   ],
-  "sha256": "7AE1E23F453A7A159F732A2E331FF7B77493B612D534E66B66EF4AB6D7F1D5A1",
+  "sha256": "8D5F3C8ACE87222EBB56BDD381DD2A966B0A356A772C993C7D8860726F5B27F1",
   "page": "https://github.com/liushQAQ/open-nvr-viewer/releases/latest"
 }

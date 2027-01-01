@@ -86,6 +86,7 @@ public sealed class SettingsStore
         s.LiveGroupId ??= "";
         s.ActivePollPlanId ??= "";
         s.UpdateManifestUrl ??= "";
+        s.LiveLayouts ??= new Dictionary<string, LiveLayoutState>();
 
         // Directories (camera groups)
         data.Groups = data.Groups ?? new List<CameraGroup>();
@@ -98,6 +99,19 @@ public sealed class SettingsStore
             g.CameraIds = (g.CameraIds ?? new List<string>()).Where(x => !string.IsNullOrWhiteSpace(x)).Distinct().ToList();
         }
         if (!string.IsNullOrEmpty(s.LiveGroupId) && !data.Groups.Any(g => g.Id == s.LiveGroupId)) s.LiveGroupId = "";
+
+        // Per-directory layout memory: drop stale directory keys and clamp values.
+        foreach (var key in s.LiveLayouts.Keys.ToList())
+        {
+            if (!string.IsNullOrEmpty(key) && !groupIds.Contains(key)) { s.LiveLayouts.Remove(key); continue; }
+            var st = s.LiveLayouts[key] ?? new LiveLayoutState();
+            if (st.Columns != 0 && (st.Columns < 2 || st.Columns > 5)) st.Columns = 0;
+            if (st.PageSize is not (0 or 4 or 9 or 16 or 25)) st.PageSize = 16;
+            if (st.Mode is not (0 or 1)) st.Mode = 0;
+            if (st.PageIndex < 0) st.PageIndex = 0;
+            st.SelectedCameraId ??= "";
+            s.LiveLayouts[key] = st;
+        }
 
         // Polling plans
         data.PollPlans = data.PollPlans ?? new List<PollPlan>();

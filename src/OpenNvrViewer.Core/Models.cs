@@ -38,6 +38,9 @@ public sealed class AppSettings
     /// <summary>Default stream when opening a camera: true = sub stream, false = main stream.</summary>
     public bool PreferSubStream { get; set; } = true;
 
+    /// <summary>Optional: when single/focused view opens, temporarily switch that one stream to main. Default off to keep bandwidth unchanged.</summary>
+    public bool AutoMainOnSingle { get; set; }
+
     /// <summary>How many live tiles start playing automatically at once (1-25). Extra tiles stay paused until clicked.</summary>
     public int MaxLiveStreams { get; set; } = 9;
 
@@ -54,6 +57,9 @@ public sealed class AppSettings
 
     /// <summary>Selected live-view directory (CameraGroup.Id). Empty = show all cameras.</summary>
     public string LiveGroupId { get; set; } = "";
+
+    /// <summary>Per-directory live layout memory keyed by CameraGroup.Id ("" = All).</summary>
+    public Dictionary<string, LiveLayoutState> LiveLayouts { get; set; } = new();
 
     /// <summary>Last used polling plan (PollPlan.Id).</summary>
     public string ActivePollPlanId { get; set; } = "";
@@ -86,6 +92,25 @@ public sealed class AppSettings
     }
 }
 
+/// <summary>Remembered live-view layout for one directory.</summary>
+public sealed class LiveLayoutState
+{
+    /// <summary>0 = auto, otherwise 2-5 columns.</summary>
+    public int Columns { get; set; }
+
+    /// <summary>0 = all on one page, otherwise 4/9/16/25.</summary>
+    public int PageSize { get; set; } = 16;
+
+    /// <summary>0 = mosaic, 1 = single camera.</summary>
+    public int Mode { get; set; }
+
+    /// <summary>Last mosaic page index (0-based).</summary>
+    public int PageIndex { get; set; }
+
+    /// <summary>Last selected camera id while viewing this directory.</summary>
+    public string SelectedCameraId { get; set; } = "";
+}
+
 /// <summary>A single camera / stream profile discovered on a device.</summary>
 public sealed class CameraConfig
 {
@@ -93,6 +118,9 @@ public sealed class CameraConfig
 
     /// <summary>User-visible name (editable).</summary>
     public string Name { get; set; } = "";
+
+    /// <summary>Pinned as a favourite (sorted first in camera pickers).</summary>
+    public bool Favorite { get; set; }
 
     /// <summary>Name reported by the device (used for "reset name").</summary>
     public string OriginalName { get; set; } = "";

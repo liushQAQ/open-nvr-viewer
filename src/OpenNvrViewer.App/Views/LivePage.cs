@@ -29,10 +29,16 @@ public sealed class LivePage : UserControl, IPage
     private readonly Button _btnNextPage;
     private readonly TextBlock _pageLbl;
     private readonly Button _btnHidden;
+    private readonly TextBox _tbSingleSearch = new();
+    private readonly TextBlock _lblSingleStatus = new();
+    private readonly Button _btnDuty;
+    private readonly Border _dutyExit;
+    private readonly Dictionary<string, (string Text, string Color)> _statusCache = new();
     private Popup? _hiddenPopup;
     private static readonly int[] PageSizes = { 4, 9, 16, 25 };
     private int _pageIndex;
     private readonly Button _btnPoll;
+    private StackPanel _maxBox = null!;
     private readonly Border _pollBar;
     private readonly Border _toolbar;
     private readonly TextBlock _pollLbl;
@@ -51,10 +57,12 @@ public sealed class LivePage : UserControl, IPage
     private bool _hidden = true;
     private int _layoutGen;
     private bool _focusMode;
+    private bool _dutyMode;
     private CameraTile? _focusTile;
     private CameraTile? _dropTargetTile;
 
     public bool IsFocusMode => _focusMode;
+    public bool IsDutyMode => _dutyMode;
 
     public LivePage()
     {
@@ -68,10 +76,16 @@ public sealed class LivePage : UserControl, IPage
         AppState.SelectionChanged += id => Dispatcher.BeginInvoke(new Action(() =>
         {
             HighlightSelection();
+            UpdateSingleStatusLabel();
+            SaveCurrentLayout();
             // Single view shows only the selected camera: picking another camera in the
             // "摄像头" dropdown must switch the pane right away (previously it only recoloured
             // the border and kept showing the old camera).
-            if (_singleMode && !_pollActive && !_hidden && !_focusMode) ApplyLayout();
+            if (_singleMode && !_pollActive && !_hidden && !_focusMode)
+            {
+                try { AppState.Save(); } catch { }
+                ApplyLayout();
+            }
         }));
 
         var root = new Grid();
@@ -98,8 +112,7 @@ public sealed class LivePage : UserControl, IPage
         // ---------- directory (camera group) filter ----------
         var grpLbl = MakeLabel(Strings.T("live.group"));
         grpLbl.Margin = new Thickness(0, 0, 6, 0);
-        left.Children.Add(grpLbl);
-        _cmbGroup.Width = 170;
+        _cmbGroup.Width = 150;
         _cmbGroup.Margin = new Thickness(0, 0, 4, 0);
         _cmbGroup.ToolTip = Strings.T("live.group.hint");
         _cmbGroup.SelectionChanged += (_, _) =>
@@ -107,21 +120,23 @@ public sealed class LivePage : UserControl, IPage
             if (_loading) return;
             var id = (_cmbGroup.SelectedItem as ComboBoxItem)?.Tag as string ?? "";
             if (AppState.Settings.LiveGroupId == id) return;
+            SaveCurrentLayout();
             AppState.Settings.LiveGroupId = id;
-            _pageIndex = 0;
-            try { AppState.Save(); } catch { }
+            LoadLayoutForGroup(id);
             RefreshSingleCombo();
+            try { AppState.Save(); } catch { }
             ApplyLayout();
+            HighlightSelection();
         };
-        left.Children.Add(_cmbGroup);
         _btnGroups = Ui.Btn(Strings.T("live.group.manage"), null, Strings.T("live.group.manage.tip"));
         _btnGroups.Padding = new Thickness(8, 3, 8, 3);
         _btnGroups.Margin = new Thickness(0, 0, 12, 0);
         _btnGroups.Click += (_, _) => OpenGroupsDialog();
-        left.Children.Add(_btnGroups);
+        left.Children.Add(Ui.HStack(grpLbl, _cmbGroup, _btnGroups));
 
-        left.Children.Add(MakeLabel(Strings.T("live.mode")));
-        _cmbMode.Width = 120;
+        var modeLbl = MakeLabel(Strings.T("live.mode"));
+        modeLbl.Margin = new Thickness(0, 0, 6, 0);
+        _cmbMode.Width = 110;
         _cmbMode.Margin = new Thickness(0, 0, 12, 0);
         _cmbMode.Items.Add(new ComboBoxItem { Content = Strings.T("live.mode.mosaic") });
         _cmbMode.Items.Add(new ComboBoxItem { Content = Strings.T("live.mode.single") });
@@ -130,19 +145,39 @@ public sealed class LivePage : UserControl, IPage
         {
             if (_loading) return;
             _singleMode = _cmbMode.SelectedIndex == 1;
+            SaveCurrentLayout();
+            try { AppState.Save(); } catch { }
             ApplyLayout();
         };
-        left.Children.Add(_cmbMode);
+        left.Children.Add(Ui.HStack(modeLbl, _cmbMode));
 
         _lblCamera = MakeLabel(Strings.T("live.camera"));
-        _cmbSingle.Width = 190;
+        _cmbSingle.Width = 160;
         _cmbSingle.SelectionChanged += (_, _) =>
         {
             if (_loading) return;
             if (_cmbSingle.SelectedItem is ComboBoxItem it && it.Tag is string id)
+            {
                 AppState.SetSelectedCamera(id);
+                UpdateSingleStatusLabel();
+            }
         };
-        var singleRow = Ui.HStack(_lblCamera, _cmbSingle);
+        _tbSingleSearch.Width = 96;
+        _tbSingleSearch.Height = 30;
+        _tbSingleSearch.ToolTip = Strings.T("live.camera.searchTip");
+        _tbSingleSearch.TextChanged += (_, _) =>
+        {
+            if (_loading) return;
+            RefreshSingleCombo();
+        };
+        _lblSingleStatus.Foreground = Ui.Res("MutedBrush");
+        _lblSingleStatus.FontSize = 12;
+        _lblSingleStatus.Margin = new Thickness(8, 0, 0, 0);
+        _lblSingleStatus.VerticalAlignment = VerticalAlignment.Center;
+        _lblSingleStatus.MaxWidth = 130;
+        _lblSingleStatus.TextTrimming = TextTrimming.CharacterEllipsis;
+        var singleRow = Ui.HStack(_lblCamera, _cmbSingle,
+            MakeLabel(Strings.T("live.camera.search")), _tbSingleSearch, _lblSingleStatus);
         singleRow.Margin = new Thickness(0, 0, 12, 0);
         _singleBox = new Border { Child = singleRow };
         _singleBox.Visibility = Visibility.Collapsed;
@@ -157,6 +192,7 @@ public sealed class LivePage : UserControl, IPage
             if (_loading) return;
             var idx = _cmbColumns.SelectedIndex;
             AppState.Settings.MosaicColumns = idx <= 0 ? 0 : idx + 1;
+            SaveCurrentLayout();
             try { AppState.Save(); } catch { }
             ApplyLayout();
         };
@@ -176,6 +212,7 @@ public sealed class LivePage : UserControl, IPage
             var idx = _cmbPage.SelectedIndex;
             AppState.Settings.MosaicPageSize = idx <= 0 ? 0 : PageSizes[idx - 1];
             _pageIndex = 0;
+            SaveCurrentLayout();
             try { AppState.Save(); } catch { }
             ApplyLayout();
         };
@@ -203,9 +240,7 @@ public sealed class LivePage : UserControl, IPage
         left.Children.Add(_btnPoll);
 
         var maxLbl = MakeLabel(Strings.T("live.maxLive"));
-        maxLbl.Margin = new Thickness(12, 0, 6, 0);
         maxLbl.ToolTip = Strings.T("live.tip.maxLive");
-        left.Children.Add(maxLbl);
         _cmbMaxLive.Width = 64;
         _cmbMaxLive.ToolTip = Strings.T("live.tip.maxLive");
         _cmbMaxLive.SelectionChanged += (_, _) =>
@@ -218,7 +253,14 @@ public sealed class LivePage : UserControl, IPage
                 ApplyLayout();
             }
         };
-        left.Children.Add(_cmbMaxLive);
+        _maxBox = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(6, 0, 0, 0),
+            Children = { maxLbl, _cmbMaxLive }
+        };
+        left.Children.Add(_maxBox);
 
         // Recording was removed on purpose: this viewer only previews live streams.
         var right = new StackPanel
@@ -234,6 +276,11 @@ public sealed class LivePage : UserControl, IPage
         _btnHidden.Visibility = Visibility.Collapsed;
         _btnHidden.Click += (_, _) => ToggleHiddenPopup();
         right.Children.Add(_btnHidden);
+
+        _btnDuty = Ui.Btn(Strings.T("live.duty"), null, Strings.T("live.duty.tip"));
+        _btnDuty.Margin = new Thickness(0, 0, 6, 0);
+        _btnDuty.Click += (_, _) => EnterDutyMode();
+        right.Children.Add(_btnDuty);
 
         var btnReAll = Ui.Btn(Strings.T("live.allReconnect"));
         btnReAll.Click += (_, _) =>
@@ -315,6 +362,27 @@ public sealed class LivePage : UserControl, IPage
         Grid.SetRow(_pollGrid, 2);
         root.Children.Add(_pollGrid);
 
+        // Wall-mode exit affordance: tiny floating button so mouse-only users can always leave.
+        var btnExitDuty = Ui.Btn(Strings.T("live.duty.exit"), "AccentButton");
+        btnExitDuty.Click += (_, _) => ExitDutyMode();
+        _dutyExit = new Border
+        {
+            Background = Ui.Hex("#CC171C24"),
+            BorderBrush = Ui.Res("LineBrush"),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(6),
+            Padding = new Thickness(4),
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Top,
+            Margin = new Thickness(0, 8, 10, 0),
+            Visibility = Visibility.Collapsed,
+            Child = btnExitDuty
+        };
+        Panel.SetZIndex(_dutyExit, 60);
+        Grid.SetRow(_dutyExit, 0);
+        Grid.SetRowSpan(_dutyExit, 3);
+        root.Children.Add(_dutyExit);
+
         _pollTimer.Tick += (_, _) =>
         {
             if (_pollActive) NextPollPage();
@@ -323,9 +391,7 @@ public sealed class LivePage : UserControl, IPage
         Content = root;
 
         _loading = true;
-        _cmbColumns.SelectedIndex = ColumnIndexFromSetting(AppState.Settings.MosaicColumns);
-        var pgSize = NormalizePageSize(AppState.Settings.MosaicPageSize);
-        _cmbPage.SelectedIndex = pgSize <= 0 ? 0 : Array.IndexOf(PageSizes, pgSize) + 1;
+        LoadLayoutStateIntoControls();
         _loading = false;
         ReloadMaxLiveCombo();
 
@@ -383,15 +449,67 @@ public sealed class LivePage : UserControl, IPage
     private void RefreshSingleCombo()
     {
         var cams = FilteredCameras();
+        if (string.IsNullOrEmpty(AppState.SelectedCameraId) ||
+            cams.All(c => c.Camera.Id != AppState.SelectedCameraId))
+            AppState.SelectedCameraId = cams.FirstOrDefault()?.Camera.Id;
+
+        var q = _tbSingleSearch.Text.Trim();
+        var shown = cams.Where(cr => q.Length == 0 ||
+                cr.Camera.Name.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                cr.Device.Name.Contains(q, StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(cr => cr.Camera.Favorite)
+            .ThenBy(cr => cr.Camera.Order)
+            .ToList();
+
         var prev = _loading;
         _loading = true;
         _cmbSingle.Items.Clear();
-        foreach (var cr in cams)
-            _cmbSingle.Items.Add(new ComboBoxItem { Content = cr.Camera.Name, Tag = cr.Camera.Id });
-        if (string.IsNullOrEmpty(AppState.SelectedCameraId) || cams.All(c => c.Camera.Id != AppState.SelectedCameraId))
-            AppState.SelectedCameraId = cams.FirstOrDefault()?.Camera.Id;
+        if (shown.Count == 0 && q.Length > 0)
+        {
+            _cmbSingle.Items.Add(new ComboBoxItem
+            {
+                Content = Strings.T("live.search.none"),
+                IsEnabled = false,
+                Tag = null
+            });
+        }
+        else
+        {
+            foreach (var cr in shown)
+            {
+                var prefix = cr.Camera.Favorite ? "★ " : "";
+                _cmbSingle.Items.Add(new ComboBoxItem
+                {
+                    Content = prefix + cr.Camera.Name,
+                    ToolTip = cr.Device.Name + " · " + cr.Camera.Name,
+                    Tag = cr.Camera.Id
+                });
+            }
+        }
         _loading = prev;
         SelectComboItemById(AppState.SelectedCameraId);
+        UpdateSingleStatusLabel();
+    }
+
+    private void UpdateSingleStatusLabel()
+    {
+        if (_lblSingleStatus == null) return;
+        var id = AppState.SelectedCameraId;
+        if (string.IsNullOrEmpty(id))
+        {
+            _lblSingleStatus.Text = "";
+            return;
+        }
+        if (_statusCache.TryGetValue(id, out var st) && !string.IsNullOrEmpty(st.Text))
+        {
+            _lblSingleStatus.Text = st.Text;
+            _lblSingleStatus.Foreground = Ui.Res(st.Color);
+        }
+        else
+        {
+            _lblSingleStatus.Text = Strings.T("live.status.paused");
+            _lblSingleStatus.Foreground = Ui.Res("MutedBrush");
+        }
     }
 
     private void OpenGroupsDialog()
@@ -399,7 +517,10 @@ public sealed class LivePage : UserControl, IPage
         var owner = Window.GetWindow(this);
         var dlg = new GroupsDialog(owner, AppState.Data.Groups, AppState.Data.Devices) { Owner = owner };
         if (dlg.ShowDialog() != true) return;
+        var before = AppState.Settings.LiveGroupId ?? "";
         ReloadGroupCombo();
+        if (!string.Equals(before, AppState.Settings.LiveGroupId ?? "", StringComparison.Ordinal))
+            LoadLayoutForGroup(AppState.Settings.LiveGroupId ?? "");
         RefreshSingleCombo();
         ApplyLayout();
         AppState.Toast(Strings.T("groups.saved"));
@@ -411,11 +532,54 @@ public sealed class LivePage : UserControl, IPage
     private static int NormalizePageSize(int size)
         => size <= 0 ? 0 : (Array.IndexOf(PageSizes, size) >= 0 ? size : 16);
 
+    private void LoadLayoutStateIntoControls()
+    {
+        var id = AppState.Settings.LiveGroupId ?? "";
+        if (AppState.Settings.LiveLayouts.TryGetValue(id, out var st) && st != null)
+        {
+            AppState.Settings.MosaicColumns = st.Columns is >= 2 and <= 5 ? st.Columns : 0;
+            AppState.Settings.MosaicPageSize = NormalizePageSize(st.PageSize);
+            _singleMode = st.Mode == 1;
+            _pageIndex = Math.Max(0, st.PageIndex);
+            if (!string.IsNullOrWhiteSpace(st.SelectedCameraId) &&
+                CameraSelection.CamerasInGroup(AppState.Data, id).Any(c => c.Camera.Id == st.SelectedCameraId))
+                AppState.SelectedCameraId = st.SelectedCameraId;
+        }
+        _cmbMode.SelectedIndex = _singleMode ? 1 : 0;
+        _cmbColumns.SelectedIndex = ColumnIndexFromSetting(AppState.Settings.MosaicColumns);
+        var pg = NormalizePageSize(AppState.Settings.MosaicPageSize);
+        _cmbPage.SelectedIndex = pg <= 0 ? 0 : Array.IndexOf(PageSizes, pg) + 1;
+    }
+
+    private void LoadLayoutForGroup(string id)
+    {
+        var prev = _loading;
+        _loading = true;
+        // LoadLayoutStateIntoControls reads LiveGroupId.
+        LoadLayoutStateIntoControls();
+        _loading = prev;
+    }
+
+    private void SaveCurrentLayout()
+    {
+        var id = AppState.Settings.LiveGroupId ?? "";
+        AppState.Settings.LiveLayouts[id] = new LiveLayoutState
+        {
+            Columns = AppState.Settings.MosaicColumns,
+            PageSize = AppState.Settings.MosaicPageSize,
+            Mode = _singleMode ? 1 : 0,
+            PageIndex = Math.Max(0, _pageIndex),
+            SelectedCameraId = AppState.SelectedCameraId ?? ""
+        };
+    }
+
     private void GoPage(int delta)
     {
         if (_pollActive || _singleMode) return;
         _pageIndex += delta;
         ApplyLayout();
+        SaveCurrentLayout();
+        try { AppState.Save(); } catch { }
     }
 
     private static TextBlock MakeLabel(string text)
@@ -453,6 +617,8 @@ public sealed class LivePage : UserControl, IPage
     public void OnHidden()
     {
         _hidden = true;
+        SaveCurrentLayout();
+        try { AppState.Save(); } catch { }
         // Leaving the page (or minimizing) ends single-camera focus mode.
         if (_focusMode) ResetFocusUi();
         // VLC renders through a native child window that would otherwise stay visible on top of
@@ -478,6 +644,12 @@ public sealed class LivePage : UserControl, IPage
             if (ReferenceEquals(_dropTargetTile, tt)) SetDropTargetTile(null);
         };
         t.DragEnded += _ => SetDropTargetTile(null);
+        t.StatusUpdated += (tt, text, color) =>
+        {
+            _statusCache[tt.Camera.Id] = (text, color);
+            if (AppState.SelectedCameraId == tt.Camera.Id) UpdateSingleStatusLabel();
+        };
+        t.FavoriteChanged += RefreshSingleCombo;
         _tiles[cr.Camera.Id] = t;
         return t;
     }
@@ -534,6 +706,8 @@ public sealed class LivePage : UserControl, IPage
         _cams = AppState.AllCameras().OrderBy(c => c.Camera.Order).ToList();
         _byId.Clear();
         foreach (var cr in _cams) _byId[cr.Camera.Id] = cr;
+        foreach (var id in _statusCache.Keys.Where(k => !_byId.ContainsKey(k)).ToList())
+            _statusCache.Remove(id);
         RefreshHiddenButton();
 
         ReloadGroupCombo();
@@ -678,6 +852,7 @@ public sealed class LivePage : UserControl, IPage
             _singleBox.Visibility = _singleMode ? Visibility.Visible : Visibility.Collapsed;
             _columnsBox.Visibility = _singleMode ? Visibility.Collapsed : Visibility.Visible;
             _pageBox.Visibility = _singleMode ? Visibility.Collapsed : Visibility.Visible;
+            _maxBox.Visibility = _singleMode ? Visibility.Collapsed : Visibility.Visible;
 
             _grid.Children.Clear();
 
@@ -726,7 +901,14 @@ public sealed class LivePage : UserControl, IPage
 
             // Free every tile that is not on this page before creating the new ones.
             SyncTiles(pageRefs);
-            foreach (var cr in pageRefs) _grid.Children.Add(EnsureTile(cr));
+            foreach (var cr in pageRefs)
+            {
+                var tile = EnsureTile(cr);
+                tile.SetZoomEnabled(_singleMode && !_dutyMode);
+                tile.SetDragEnabled(!_singleMode && !_dutyMode);
+                tile.SetHighQualityView(_singleMode && !_dutyMode);
+                _grid.Children.Add(tile);
+            }
 
             // Sync selections in the single-camera combo.
             SelectComboItemById(AppState.SelectedCameraId);
@@ -797,6 +979,7 @@ public sealed class LivePage : UserControl, IPage
     // ------------------------------------------------------------------
     private void HandleFullscreenRequested(CameraTile tile)
     {
+        if (_dutyMode) return;
         if (_focusMode)
         {
             if (ReferenceEquals(_focusTile, tile)) ExitFocus();
@@ -828,9 +1011,45 @@ public sealed class LivePage : UserControl, IPage
         _grid.Columns = 1;
         _grid.Rows = 1;
         tile.SetFocusMode(true);
+        tile.SetZoomEnabled(true);
+        tile.SetDragEnabled(false);
+        tile.SetHighQualityView(true);
         AppState.SetSelectedCamera(cr.Camera.Id);
         if (!tile.IsLive) tile.Start();
         (Window.GetWindow(this) as MainWindow)?.SetLiveFocus(true);
+    }
+
+    public void EnterDutyMode()
+    {
+        if (_dutyMode || _pollActive || _hidden || _focusMode) return;
+        _dutyMode = true;
+        _toolbar.Visibility = Visibility.Collapsed;
+        _dutyExit.Visibility = Visibility.Visible;
+        _scroll.Padding = new Thickness(0);
+        foreach (var t in _tiles.Values)
+        {
+            t.SetDragEnabled(false);
+            t.SetZoomEnabled(false);
+            t.SetHighQualityView(false);
+        }
+        (Window.GetWindow(this) as MainWindow)?.SetDutyMode(true);
+        AppState.Toast(Strings.T("live.duty.toast"));
+    }
+
+    public void ExitDutyMode()
+    {
+        if (!_dutyMode) return;
+        _dutyMode = false;
+        _toolbar.Visibility = Visibility.Visible;
+        _dutyExit.Visibility = Visibility.Collapsed;
+        _scroll.Padding = new Thickness(4);
+        foreach (var t in _tiles.Values)
+        {
+            t.SetDragEnabled(!_singleMode);
+            t.SetZoomEnabled(_singleMode);
+            t.SetHighQualityView(_singleMode);
+        }
+        (Window.GetWindow(this) as MainWindow)?.SetDutyMode(false);
     }
 
     public void ExitFocus()
@@ -845,8 +1064,14 @@ public sealed class LivePage : UserControl, IPage
         var tile = _focusTile;
         _focusTile = null;
         _focusMode = false;
-        if (tile != null) tile.SetFocusMode(false);
-        _toolbar.Visibility = Visibility.Visible;
+        if (tile != null)
+        {
+            tile.SetFocusMode(false);
+            tile.SetZoomEnabled(_singleMode && !_dutyMode);
+            tile.SetDragEnabled(!_singleMode && !_dutyMode);
+            tile.SetHighQualityView(_singleMode && !_dutyMode);
+        }
+        _toolbar.Visibility = _dutyMode ? Visibility.Collapsed : Visibility.Visible;
         _pollBar.Visibility = _pollActive ? Visibility.Visible : Visibility.Collapsed;
         _scroll.Padding = new Thickness(4);
         _scroll.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;

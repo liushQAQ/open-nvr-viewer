@@ -18,6 +18,7 @@ public sealed class SettingsPage : UserControl, IPage
     private readonly CheckBox _chkTopmost = new() { Content = Strings.T("set.topmost") };
     private readonly CheckBox _chkTray = new() { Content = Strings.T("set.tray") };
     private readonly CheckBox _chkSub = new() { Content = Strings.T("set.preferSub") };
+    private readonly CheckBox _chkAutoMain = new() { Content = Strings.T("set.autoMain") };
     private readonly CheckBox _chkAutoCheck = new() { Content = Strings.T("set.autoCheck") };
     private readonly CheckBox _chkAutoDownload = new() { Content = Strings.T("set.autoDownload") };
     private readonly TextBox _tbUpdateManifest = new();
@@ -63,7 +64,7 @@ public sealed class SettingsPage : UserControl, IPage
 
         // ---------- system ----------
         panel.Children.Add(SectionTitle(Strings.T("set.system")));
-        foreach (var c in new[] { _chkAutostart, _chkTopmost, _chkTray, _chkSub })
+        foreach (var c in new[] { _chkAutostart, _chkTopmost, _chkTray, _chkSub, _chkAutoMain })
         {
             c.Margin = new Thickness(0, 0, 0, 8);
             panel.Children.Add(c);
@@ -280,6 +281,7 @@ public sealed class SettingsPage : UserControl, IPage
         _chkTopmost.IsChecked = s.AlwaysOnTop;
         _chkTray.IsChecked = s.MinimizeToTray;
         _chkSub.IsChecked = s.PreferSubStream;
+        _chkAutoMain.IsChecked = s.AutoMainOnSingle;
         _chkAutoCheck.IsChecked = s.AutoCheckUpdate;
         _chkAutoDownload.IsChecked = s.AutoDownloadUpdate;
         _tbUpdateManifest.Text = s.UpdateManifestUrl;
@@ -300,6 +302,7 @@ public sealed class SettingsPage : UserControl, IPage
 
         var oldLang = s.Language;
         var oldSub = s.PreferSubStream;
+        var oldAutoMain = s.AutoMainOnSingle;
         var oldMaxLive = s.MaxLiveStreams;
         var newLang = (_cmbLang.SelectedItem as ComboBoxItem)?.Tag as string ?? "zh";
         s.Language = newLang;
@@ -310,13 +313,15 @@ public sealed class SettingsPage : UserControl, IPage
         s.AlwaysOnTop = _chkTopmost.IsChecked == true;
         s.MinimizeToTray = _chkTray.IsChecked == true;
         s.PreferSubStream = _chkSub.IsChecked == true;
+        s.AutoMainOnSingle = _chkAutoMain.IsChecked == true;
         s.AutoCheckUpdate = _chkAutoCheck.IsChecked == true;
         s.AutoDownloadUpdate = _chkAutoDownload.IsChecked == true;
         s.UpdateManifestUrl = _tbUpdateManifest.Text.Trim();
 
         try { AppState.Save(); } catch { }
         AppState.ApplySettings();
-        if (oldSub != s.PreferSubStream || oldMaxLive != s.MaxLiveStreams) AppState.RaiseStreamPreferenceChanged();
+        if (oldSub != s.PreferSubStream || oldAutoMain != s.AutoMainOnSingle || oldMaxLive != s.MaxLiveStreams)
+            AppState.RaiseStreamPreferenceChanged();
         SystemIntegration.ApplyAutostart(s.StartWithWindows);
         if (AppState.Main != null) AppState.Main.ApplyTopmostFromSettings();
 

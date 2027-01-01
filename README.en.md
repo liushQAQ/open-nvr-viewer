@@ -18,6 +18,8 @@ DPAPI-protected passwords) and adds:
   cameras (whole NVRs or single channels), 5–3600 s interval and 1/4/6/9/16 tiles per screen; manual "Next group" / "Stop polling".
 - **Live directories (custom groups)** – toolbar **Directory** dropdown filters the live mosaic & single view; in **Manage directories…**
   each directory can include whole NVRs or single channels, plus a one-click **From NVRs** helper (one directory per NVR).
+- **Per-directory layout memory** – each directory remembers its own columns, page size, mosaic/single mode, page and selected camera across restarts.
+- **Live search, favourites & wall mode** – single view filters by camera or NVR name; favourite cameras are starred and sorted first; optional 1×–8× wheel zoom; **Wall mode** hides the app chrome without adding streams (Esc to exit). Auto main-stream in single/fullscreen view is an optional off-by-default setting.
 - **Adjustable live-stream cap** – toolbar **Live** dropdown (1–25, default 9); tiles above the cap stay paused and can be started individually with Play.
 - **Window controls** – top-right **Always on top**, **Tray**, **Minimize**, **Maximize / Restore**, **Close**; the window is always clamped inside the screen work area (high-DPI safe) and can be resized by dragging any edge; video tiles fill their panes edge to edge and follow resizes.
 - **In-app updates** – since 1.4.7: Settings has **Check for updates**, startup auto-check, automatic download and SHA-256 verification; when a new release is found a dialog shows the notes and **Update & Restart** replaces the app files and restarts, keeping settings.
@@ -31,19 +33,23 @@ DPAPI-protected passwords) and adds:
 
 ## Quick start
 
-1. Download `OpenNvrViewer-1.4.13-win-x64.zip` and extract it (self-contained: .NET 8 runtime + LibVLC included).
+1. Download `OpenNvrViewer-1.4.14-win-x64.zip` and extract it (self-contained: .NET 8 runtime + LibVLC included).
 2. Run `OpenNvrViewer.exe`, open **Devices**:
    - **Scan network…** – enter an IP range (e.g. `192.168.1.0/24` or `192.168.1.1-254`), click **Start scan**;
      optional username/password verifies login and reads model / channel count. Tick devices and click **Add selected (N)**.
    - **Add device** – choose ONVIF / Hikvision ISAPI / **Dahua NVR (CGI)** / manual RTSP, enter address and credentials,
      click **Test & fetch cameras**. Discovered cameras/channels are shown as a check-box list (select all / none);
      only ticked channels are kept, and you can re-tick them later when editing the device.
-3. **Live** page: buttons per tile = Main/sub · Snapshot · Float · Fullscreen · Hide · Zoom · Reconnect.
+3. **Live** page: buttons per tile = Play/Stop · Main/sub · Snapshot · Fullscreen · More (Float, Hide/restore, Reconnect, Favourite).
+   Drag the header to reorder; each directory remembers its own columns, page size, mosaic/single mode, page and selected camera.
+   - **Single view**: search by camera or NVR name; wheel zoom 1×–8× (reuses the existing digital zoom, no extra stream); double-click toggles fullscreen or resets zoom.
+   - **Wall mode**: enters clean fullscreen without adding connections or streams; Esc or the floating exit button returns.
+   - Optional **Auto main stream in single/fullscreen** (off by default) switches only the focused stream to main and back to sub on return to mosaic.
    - **Directory**: filter the live view by a custom directory (Manage directories… → whole NVRs or single channels, or **From NVRs** for one directory per NVR).
    - **Tour…** (polling plans): create / duplicate / delete plans, each with its own name, cameras, interval and tiles per screen; pick a plan and click **Start tour**.
      The status bar shows the plan, current group and **Next** / **Stop polling**.
    - **Live** dropdown: max tiles playing at once (1–25, default 9); extra tiles stay paused with a Play button.
-   - The toolbar right side only holds **Reconnect all**; filter controls wrap in their own column, so nothing overlaps on narrow windows.
+   - The toolbar right side holds **Hidden (N)** (when needed), **Wall mode** and **Reconnect all**; filter controls wrap in their own column, so nothing overlaps on narrow windows.
 4. Snapshots go to `%USERPROFILE%\Pictures\OpenNvrViewer\Snapshots\` by default (configurable in Settings). FFmpeg is not needed.
 5. **Playback** page: choose a camera (`device · camera`) and a date, then click Search recordings (query).
    - Hikvision ISAPI: the day's recorded segments are listed on the left and drawn in green on the 24 h timeline; click a segment or anywhere on the timeline to play.
@@ -69,7 +75,7 @@ dotnet build OpenNvrViewer.sln -c Release
 dotnet run --project src\OpenNvrViewer.Tests -c Release          # 18 unit/mock groups
 # with a real RTSP integration test (mediamtx + ffmpeg) – 19 groups in total:
 dotnet run --project src\OpenNvrViewer.Tests -c Release -- --integration --mediamtx <path\to\mediamtx.exe>
-powershell -ExecutionPolicy Bypass -File tools\build-release.ps1 -Version 1.4.13   # -> dist\OpenNvrViewer-1.4.13-win-x64.zip + SHA256SUMS
+powershell -ExecutionPolicy Bypass -File tools\build-release.ps1 -Version 1.4.14   # -> dist\OpenNvrViewer-1.4.13-win-x64.zip + SHA256SUMS
 ```
 
 ## Command line

@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Threading;
 using LibVLCSharp.WPF;
 
 namespace OpenNvrViewer;
@@ -81,6 +82,43 @@ public static class VideoOverlay
                 .Invoke(window, null);
         }
         catch { }
+    }
+
+    /// <summary>
+    /// Attach input handlers to LibVLCSharp's ForegroundWindow once it exists. Video is rendered
+    /// in a native child HWND and LibVLCSharp puts a separate owned window above it, so mouse
+    /// double-clicks / wheel events over the picture only reach that window, not the parent tile.
+    /// </summary>
+    public static void HookInput(VideoView view, Action<Window> hook)
+    {
+        int attempts = 0;
+        void Try()
+        {
+            if (++attempts > 40) return;
+            var window = GetForeground(view);
+            if (window == null)
+            {
+                var timer = new DispatcherTimer(DispatcherPriority.Background)
+                {
+                    Interval = TimeSpan.FromMilliseconds(100)
+                };
+                timer.Tick += (_, _) =>
+                {
+                    timer.Stop();
+                    Try();
+                };
+                timer.Start();
+                return;
+            }
+            hook(window);
+        }
+
+        void Begin()
+        {
+            view.Dispatcher.BeginInvoke(new Action(Try), DispatcherPriority.Loaded);
+        }
+        if (view.IsLoaded) Begin();
+        else view.Loaded += (_, _) => Begin();
     }
 
     private static Window? GetForeground(VideoView view)

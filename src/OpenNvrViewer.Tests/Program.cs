@@ -40,6 +40,7 @@ internal static class Program
         Run("DahuaParsing", TestDahuaParsing);
         Run("PollingPlanner", TestPollingPlanner);
         Run("GroupsAndPlans", TestGroupsAndPlans);
+        Run("LiveLayoutsAndFavorites", TestLiveLayoutsAndFavorites);
         Run("CameraReorder", TestCameraReorder);
         Run("UniviewNames", TestUniviewNames);
         Run("PlaybackUrls", TestPlaybackUrls);
@@ -1099,6 +1100,51 @@ internal static class Program
             Eq(5, store3.Data.PollPlans[1].IntervalSeconds, "plan interval clamped to 5");
             Eq(4, store3.Data.PollPlans[1].PageSize, "plan page size normalized");
             Eq(1, store3.Data.PollPlans[1].CameraIds.Count, "plan cameras deduped");
+        }
+        finally
+        {
+            try { Directory.Delete(dir, true); } catch { }
+        }
+    }
+
+    private static void TestLiveLayoutsAndFavorites()
+    {
+        Assert(!new AppSettings().AutoMainOnSingle, "auto main on single must default off");
+        Assert(new AppSettings().PreferSubStream, "sub stream must remain default");
+
+        var dir = Path.Combine(Path.GetTempPath(), "opennvr-layouts-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var store = new SettingsStore(dir);
+            store.Load();
+            var d = new DeviceConfig { Id = "d1", Name = "NVR1" };
+            d.Cameras.Add(new CameraConfig { Id = "c1", Order = 0, Favorite = true });
+            store.Data.Devices.Add(d);
+            store.Data.Groups.Add(new CameraGroup { Id = "g1", Name = "东区", CameraIds = new List<string> { "c1" } });
+            store.Data.Settings.LiveLayouts["g1"] = new LiveLayoutState
+            {
+                Columns = 4, PageSize = 16, Mode = 1, PageIndex = 3, SelectedCameraId = "c1"
+            };
+            store.Data.Settings.LiveLayouts[""] = new LiveLayoutState { Columns = 9, PageSize = 5 };
+            store.Data.Settings.LiveLayouts["stale"] = new LiveLayoutState { Columns = 2 };
+            store.Data.Settings.AutoMainOnSingle = true;
+            store.Save();
+
+            var store2 = new SettingsStore(dir);
+            store2.Load();
+            var saved = store2.Data.Settings.LiveLayouts["g1"];
+            Eq(4, saved.Columns, "saved columns");
+            Eq(16, saved.PageSize, "saved page size");
+            Eq(1, saved.Mode, "saved view mode");
+            Eq(3, saved.PageIndex, "saved page index");
+            Eq("c1", saved.SelectedCameraId, "saved selected camera");
+            Assert(store2.Data.Settings.LiveLayouts.ContainsKey(""), "all-cameras layout kept");
+            Assert(!store2.Data.Settings.LiveLayouts.ContainsKey("stale"), "stale group layout pruned");
+            var sanitized = store2.Data.Settings.LiveLayouts[""];
+            Eq(0, sanitized.Columns, "invalid columns fall back to auto");
+            Eq(16, sanitized.PageSize, "invalid page size falls back to 16");
+            Assert(store2.Data.Devices[0].Cameras[0].Favorite, "favorite persisted");
+            Assert(store2.Data.Settings.AutoMainOnSingle, "auto main setting persisted");
         }
         finally
         {
