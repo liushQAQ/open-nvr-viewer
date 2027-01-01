@@ -167,7 +167,7 @@ public sealed class AppUpdater
                 }
                 FireChanged();
             });
-            await UpdateChecker.DownloadVerifiedAsync(_http, info.Url, zipPath, info.Sha256, progress);
+            await UpdateChecker.DownloadVerifiedAsync(_http, info.CandidateUrls, zipPath, info.Sha256, progress);
 
             var stageDir = UpdateInstaller.StageDir(info.Version);
             await Task.Run(() => UpdateChecker.ExtractPackage(zipPath, info.Sha256, stageDir));

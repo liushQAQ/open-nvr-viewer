@@ -13,8 +13,21 @@ public sealed class UpdateInfo
     public string Version { get; init; } = "";
     public string Notes { get; init; } = "";
     public string Url { get; init; } = "";
+    public IReadOnlyList<string> Mirrors { get; init; } = Array.Empty<string>();
     public string Sha256 { get; init; } = "";
     public string Page { get; init; } = "";
+
+    /// <summary>Primary package URL followed by optional mirrors (all served the same SHA-256-verified zip).</summary>
+    public IReadOnlyList<string> CandidateUrls
+    {
+        get
+        {
+            var list = new List<string> { Url };
+            foreach (var m in Mirrors)
+                if (!list.Contains(m, StringComparer.OrdinalIgnoreCase)) list.Add(m);
+            return list;
+        }
+    }
 
     public string ReleasePage => string.IsNullOrWhiteSpace(Page)
         ? "https://github.com/liushQAQ/open-nvr-viewer/releases/latest"
@@ -67,6 +80,17 @@ public static class UpdateChecker
             var notes = GetString(root, "notes");
             if (notes.Length == 0) notes = GetString(root, "changelog");
             var page = GetString(root, "page");
+            var mirrors = new List<string>();
+            foreach (var key in new[] { "mirrors", "urls", "fallback" })
+            {
+                foreach (var raw in GetStringArray(root, key))
+                {
+                    if (!IsAllowedUrl(raw)) continue;
+                    var trimmed = raw.Trim();
+                    if (string.Equals(trimmed, url, StringComparison.OrdinalIgnoreCase)) continue;
+                    if (!mirrors.Contains(trimmed, StringComparer.OrdinalIgnoreCase)) mirrors.Add(trimmed);
+                }
+            }
 
             if (version.Length == 0 || url.Length == 0) return null;
             sha = sha.Trim().ToLowerInvariant();
@@ -78,6 +102,7 @@ public static class UpdateChecker
                 Version = version,
                 Notes = notes,
                 Url = url,
+                Mirrors = mirrors,
                 Sha256 = sha,
                 Page = IsAllowedUrl(page) ? page : ""
             };
@@ -97,6 +122,24 @@ public static class UpdateChecker
                 return (p.Value.GetString() ?? "").Trim();
         }
         return "";
+    }
+
+    private static IEnumerable<string> GetStringArray(JsonElement obj, string name)
+    {
+        foreach (var p in obj.EnumerateObject())
+        {
+            if (!string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase)) continue;
+            if (p.Value.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var item in p.Value.EnumerateArray())
+                    if (item.ValueKind == JsonValueKind.String)
+                        yield return (item.GetString() ?? "").Trim();
+            }
+            else if (p.Value.ValueKind == JsonValueKind.String)
+            {
+                yield return (p.Value.GetString() ?? "").Trim();
+            }
+        }
     }
 
     /// <summary>Public HTTPS URL; plain HTTP is only accepted for local loopback testing manifests.</summary>
@@ -141,8 +184,9 @@ public static class UpdateChecker
     }
 
     /// <summary>
-    /// Fetch every manifest URL, keep the highest valid version (so a stale CDN copy never
-    /// hides a newer raw-GitHub copy). Throws UpdateCheckException when all URLs fail.
+    /// Fetch all manifest URLs in parallel and keep the highest valid version (so a stale CDN
+    /// copy never hides a newer raw-GitHub copy). As soon as one succeeds, remaining URLs get a
+    /// short grace window, then are cancelled — so one blocked CDN never delays the check by 8s.
     /// </summary>
     public static async Task<UpdateInfo> FetchLatestAsync(HttpClient http, IEnumerable<string> manifestUrls, CancellationToken ct = default)
     {
@@ -153,46 +197,65 @@ public static class UpdateChecker
             .ToList();
         if (urls.Count == 0) throw new UpdateCheckException("没有可用的更新地址");
 
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var pending = urls.Select(u => FetchOneAsync(http, u, linked.Token)).ToList();
         UpdateInfo? best = null;
         var errors = new List<string>();
-        foreach (var url in urls)
+
+        while (pending.Count > 0)
         {
-            try
+            var done = await Task.WhenAny(pending);
+            pending.Remove(done);
+            var (info, error) = await done;
+            if (info != null && (best == null || CompareVersions(info.Version, best.Version) > 0)) best = info;
+            else if (error != null) errors.Add(error);
+
+            if (best == null) continue;
+
+            if (pending.Count > 0)
             {
-                using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                cts.CancelAfter(TimeSpan.FromSeconds(8));
-                using var req = new HttpRequestMessage(HttpMethod.Get, url);
-                req.Headers.CacheControl = new CacheControlHeaderValue { NoCache = true, NoStore = true };
-                req.Headers.Pragma.ParseAdd("no-cache");
-                req.Headers.UserAgent.ParseAdd("OpenNvrViewer-Updater/1.0");
-                using var resp = await http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, cts.Token);
-                if (!resp.IsSuccessStatusCode)
+                // Give slower sources a brief chance to report a higher version, but never block long.
+                await Task.WhenAny(Task.WhenAll(pending), Task.Delay(1200));
+                foreach (var t in pending)
                 {
-                    errors.Add($"HTTP {(int)resp.StatusCode}");
-                    continue;
+                    if (!t.IsCompletedSuccessfully) continue;
+                    var (other, _) = t.Result;
+                    if (other != null && CompareVersions(other.Version, best.Version) > 0) best = other;
                 }
-                var text = await ReadLimitedStringAsync(resp.Content, MaxManifestBytes, cts.Token);
-                var info = ParseManifest(text);
-                if (info == null)
-                {
-                    errors.Add("清单格式错误");
-                    continue;
-                }
-                if (best == null || CompareVersions(info.Version, best.Version) > 0) best = info;
             }
-            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
-            {
-                errors.Add("请求超时");
-            }
-            catch (Exception ex)
-            {
-                errors.Add(ex.Message);
-            }
+            linked.Cancel();
+            break;
         }
 
         if (best != null) return best;
         var detail = errors.Count > 0 ? errors[0] : "网络不可用";
         throw new UpdateCheckException(detail);
+    }
+
+    private static async Task<(UpdateInfo? Info, string? Error)> FetchOneAsync(HttpClient http, string url, CancellationToken outer)
+    {
+        try
+        {
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(outer);
+            cts.CancelAfter(TimeSpan.FromSeconds(8));
+            using var req = new HttpRequestMessage(HttpMethod.Get, url);
+            req.Headers.CacheControl = new CacheControlHeaderValue { NoCache = true, NoStore = true };
+            req.Headers.Pragma.ParseAdd("no-cache");
+            req.Headers.UserAgent.ParseAdd("OpenNvrViewer-Updater/1.0");
+            using var resp = await http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, cts.Token);
+            if (!resp.IsSuccessStatusCode) return (null, $"HTTP {(int)resp.StatusCode}");
+            var text = await ReadLimitedStringAsync(resp.Content, MaxManifestBytes, cts.Token);
+            var info = ParseManifest(text);
+            return info == null ? (null, "清单格式错误") : (info, null);
+        }
+        catch (OperationCanceledException) when (!outer.IsCancellationRequested)
+        {
+            return (null, "请求超时");
+        }
+        catch (Exception ex)
+        {
+            return outer.IsCancellationRequested ? (null, null) : (null, ex.Message);
+        }
     }
 
     private static async Task<string> ReadLimitedStringAsync(HttpContent content, int maxBytes, CancellationToken ct)
@@ -224,11 +287,25 @@ public static class UpdateChecker
     /// Download a package to <paramref name="destPath"/> while hashing it, reject on SHA-256
     /// mismatch, and only then move it into place. Reuses an existing valid file.
     /// </summary>
-    public static async Task DownloadVerifiedAsync(
+    public static Task DownloadVerifiedAsync(
         HttpClient http, string url, string destPath, string expectedSha256,
         IProgress<double>? progress = null, CancellationToken ct = default)
+        => DownloadVerifiedAsync(http, new[] { url }, destPath, expectedSha256, progress, ct);
+
+    /// <summary>
+    /// Download from the first URL that works, falling through to mirrors in order. Every
+    /// candidate must match the same SHA-256, so mirrors/proxies cannot tamper with the package.
+    /// </summary>
+    public static async Task DownloadVerifiedAsync(
+        HttpClient http, IReadOnlyList<string> urls, string destPath, string expectedSha256,
+        IProgress<double>? progress = null, CancellationToken ct = default)
     {
-        if (!IsAllowedUrl(url)) throw new UpdateCheckException("更新包地址无效");
+        var candidates = (urls ?? Array.Empty<string>())
+            .Where(IsAllowedUrl)
+            .Select(u => u.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        if (candidates.Count == 0) throw new UpdateCheckException("更新包地址无效");
         var expected = (expectedSha256 ?? "").Trim().ToLowerInvariant();
         if (expected.Length != 64) throw new UpdateCheckException("更新清单缺少 SHA-256 校验值");
 
@@ -239,55 +316,82 @@ public static class UpdateChecker
             return;
         }
 
+        var errors = new List<string>();
+        foreach (var url in candidates)
+        {
+            ct.ThrowIfCancellationRequested();
+            try
+            {
+                await DownloadOneAsync(http, url, destPath, expected, progress, ct);
+                return;
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+            catch (Exception ex)
+            {
+                errors.Add(ex.Message);
+            }
+        }
+        throw new UpdateCheckException(errors.Count > 0 ? errors[0] : "下载失败");
+    }
+
+    private static async Task DownloadOneAsync(
+        HttpClient http, string url, string destPath, string expected,
+        IProgress<double>? progress, CancellationToken ct)
+    {
         var part = destPath + ".part";
         try { if (File.Exists(part)) File.Delete(part); } catch { }
 
-        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        cts.CancelAfter(TimeSpan.FromMinutes(15));
-        using var req = new HttpRequestMessage(HttpMethod.Get, url);
-        req.Headers.UserAgent.ParseAdd("OpenNvrViewer-Updater/1.0");
-        using var resp = await http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, cts.Token);
-        if (!resp.IsSuccessStatusCode)
-            throw new UpdateCheckException($"下载失败：HTTP {(int)resp.StatusCode}");
-
-        var total = resp.Content.Headers.ContentLength ?? -1;
-        var buffer = new byte[128 * 1024];
-        long received = 0;
-        int lastPct = -1;
-        string actual;
-        using (var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256))
+        try
         {
-            await using (var input = await resp.Content.ReadAsStreamAsync(cts.Token))
-            await using (var output = new FileStream(part, FileMode.Create, FileAccess.Write, FileShare.None, 128 * 1024, true))
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            cts.CancelAfter(TimeSpan.FromMinutes(15));
+            using var req = new HttpRequestMessage(HttpMethod.Get, url);
+            req.Headers.UserAgent.ParseAdd("OpenNvrViewer-Updater/1.0");
+            using var resp = await http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, cts.Token);
+            if (!resp.IsSuccessStatusCode)
+                throw new UpdateCheckException($"下载失败：HTTP {(int)resp.StatusCode}");
+
+            var total = resp.Content.Headers.ContentLength ?? -1;
+            var buffer = new byte[128 * 1024];
+            long received = 0;
+            int lastPct = -1;
+            string actual;
+            using (var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256))
             {
-                int n;
-                while ((n = await input.ReadAsync(buffer, cts.Token)) > 0)
+                await using (var input = await resp.Content.ReadAsStreamAsync(cts.Token))
+                await using (var output = new FileStream(part, FileMode.Create, FileAccess.Write, FileShare.None, 128 * 1024, true))
                 {
-                    await output.WriteAsync(buffer.AsMemory(0, n), cts.Token);
-                    sha.AppendData(buffer, 0, n);
-                    received += n;
-                    if (total > 0)
+                    int n;
+                    while ((n = await input.ReadAsync(buffer, cts.Token)) > 0)
                     {
-                        var pct = (int)Math.Clamp(received * 100.0 / total, 0, 100);
-                        if (pct != lastPct)
+                        await output.WriteAsync(buffer.AsMemory(0, n), cts.Token);
+                        sha.AppendData(buffer, 0, n);
+                        received += n;
+                        if (total > 0)
                         {
-                            lastPct = pct;
-                            progress?.Report(pct / 100.0);
+                            var pct = (int)Math.Clamp(received * 100.0 / total, 0, 100);
+                            if (pct != lastPct)
+                            {
+                                lastPct = pct;
+                                progress?.Report(pct / 100.0);
+                            }
                         }
                     }
+                    await output.FlushAsync(cts.Token);
                 }
-                await output.FlushAsync(cts.Token);
+                actual = Convert.ToHexString(sha.GetHashAndReset()).ToLowerInvariant();
             }
-            actual = Convert.ToHexString(sha.GetHashAndReset()).ToLowerInvariant();
-        }
 
-        if (!string.Equals(actual, expected, StringComparison.OrdinalIgnoreCase))
-        {
-            try { File.Delete(part); } catch { }
-            throw new UpdateCheckException("更新包 SHA-256 校验失败");
+            if (!string.Equals(actual, expected, StringComparison.OrdinalIgnoreCase))
+                throw new UpdateCheckException("更新包 SHA-256 校验失败");
+            File.Move(part, destPath, true);
+            progress?.Report(1.0);
         }
-        File.Move(part, destPath, true);
-        progress?.Report(1.0);
+        catch
+        {
+            try { if (File.Exists(part)) File.Delete(part); } catch { }
+            throw;
+        }
     }
 
     /// <summary>Verify zip hash, extract into a clean staging folder and check it contains the app exe.</summary>

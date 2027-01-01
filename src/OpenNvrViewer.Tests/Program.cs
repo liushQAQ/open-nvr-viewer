@@ -112,6 +112,12 @@ internal static class Program
         Assert(UpdateChecker.ParseManifest(json.Replace(sha, "bad")) == null, "bad sha accepted");
         Assert(UpdateChecker.ParseManifest(json.Replace("https://example.com/app.zip", "http://evil.example/app.zip")) == null, "non-https package accepted");
 
+        var withMirrors = json.TrimEnd('}') + ",\"mirrors\":[\"https://cdn.example.com/app.zip\",\"http://evil.example.com/app.zip\",\"https://example.com/app.zip\",\"https://cdn.example.com/app.zip\"]}";
+        var mirrored = UpdateChecker.ParseManifest(withMirrors);
+        Assert(mirrored != null, "manifest with mirrors rejected");
+        Eq(1, mirrored!.Mirrors.Count, "only allowed unique mirrors kept");
+        Eq(2, mirrored.CandidateUrls.Count, "primary + one mirror");
+
         Assert(UpdateChecker.IsNewer("1.4.7", "1.4.6"), "1.4.7 should be newer than 1.4.6");
         Assert(UpdateChecker.IsNewer("v1.4.10", "1.4.9"), "numeric compare 10 > 9");
         Assert(!UpdateChecker.IsNewer("1.4.6", "1.4.6.0"), "same version with trailing zero");
@@ -141,6 +147,15 @@ internal static class Program
                 catch (UpdateCheckException) { bad = true; }
                 Assert(bad, "bad hash should fail");
                 Assert(!File.Exists(Path.Combine(root, "bad.zip")), "bad package must not be left in place");
+                Assert(!File.Exists(Path.Combine(root, "bad.zip.part")), "bad partial package must be cleaned up");
+            }
+            using (var http = new HttpClient(new BytesHandler(payload, "bad-mirror")))
+            {
+                var mirrorZip = Path.Combine(root, "mirror.zip");
+                await UpdateChecker.DownloadVerifiedAsync(http,
+                    new[] { "http://127.0.0.1/bad-mirror.zip", "http://127.0.0.1/pkg.zip" }, mirrorZip, sha);
+                Assert(File.Exists(mirrorZip), "mirror fallback download missing");
+                Eq(sha, UpdateChecker.Sha256File(mirrorZip), "mirror fallback hash");
             }
 
             // Build a real zip with the exe marker and a nested file, then extract through UpdateChecker.
@@ -185,9 +200,13 @@ internal static class Program
     private sealed class BytesHandler : HttpMessageHandler
     {
         private readonly byte[] _bytes;
-        public BytesHandler(byte[] bytes) => _bytes = bytes;
+        private readonly string? _failContains;
+        public BytesHandler(byte[] bytes, string? failContains = null) { _bytes = bytes; _failContains = failContains; }
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
+            if (_failContains != null && request.RequestUri != null &&
+                request.RequestUri.ToString().Contains(_failContains, StringComparison.OrdinalIgnoreCase))
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
             var resp = new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(_bytes) };
             resp.Content.Headers.ContentLength = _bytes.Length;
             return Task.FromResult(resp);
