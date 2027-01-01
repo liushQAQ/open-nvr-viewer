@@ -89,7 +89,7 @@ public sealed class CameraTile : Border
             CornerRadius = new CornerRadius(7, 7, 0, 0),
             BorderBrush = Ui.Res("LineBrush"),
             BorderThickness = new Thickness(0, 0, 0, 1),
-            Cursor = Cursors.SizeAll,
+            Cursor = Cursors.Arrow,
             ToolTip = Strings.T("live.tip.drag")
         };
         var hsp = new StackPanel();
@@ -110,7 +110,7 @@ public sealed class CameraTile : Border
         _nameText.Margin = new Thickness(0, 0, 8, 0);
         var grip = Ui.Txt("⋮⋮", 12, "MutedBrush");
         grip.Margin = new Thickness(0, 0, 6, 0);
-        grip.Cursor = Cursors.SizeAll;
+        grip.Cursor = Cursors.Arrow;
         grip.ToolTip = Strings.T("live.tip.drag");
         topRow.Children.Add(statusSp);
         topRow.Children.Add(grip);
@@ -222,17 +222,27 @@ public sealed class CameraTile : Border
             if ((e.GetPosition(this) - _dragStart).Length <= 12) return;
             _dragArmed = false;
             _dragging = true;
+            TileDragGhost? ghost = null;
             try
             {
+                ghost = TileDragGhost.ShowFor(Window.GetWindow(this), Camera.Name);
+                Mouse.OverrideCursor = Cursors.Arrow;
                 DragDrop.DoDragDrop(this, new DataObject(DragFormat, Camera.Id), DragDropEffects.Move);
             }
             catch { }
             finally
             {
+                if (ghost != null)
+                {
+                    ghost.EndTracking();
+                    try { ghost.Close(); } catch { }
+                }
+                Mouse.OverrideCursor = null;
                 _dragging = false;
                 DragEnded?.Invoke(this);
             }
         };
+        GiveFeedback += OnGiveFeedback;
         DragOver += (_, e) =>
         {
             string? src = e.Data.GetDataPresent(DragFormat) ? e.Data.GetData(DragFormat) as string : null;
@@ -273,6 +283,14 @@ public sealed class CameraTile : Border
             source = VisualTreeHelper.GetParent(source);
         }
         return false;
+    }
+
+    private static void OnGiveFeedback(object sender, GiveFeedbackEventArgs e)
+    {
+        // Keep the normal pointer during the whole OLE drag instead of the system move/cross cursor.
+        e.UseDefaultCursors = false;
+        Mouse.SetCursor(Cursors.Arrow);
+        e.Handled = true;
     }
 
     private void OnSessionStatus(string text, string colorKey)
