@@ -40,6 +40,7 @@ public sealed class CameraTile : Border
     private bool _dragEnabled = true;
     private bool _zoomEnabled;
     private bool _highQualityView;
+    private bool? _pollUseMain;
     private float _zoom = 1f;
     private readonly DispatcherTimer _dragHoldTimer;
     private int _dragStartX;
@@ -430,13 +431,31 @@ public sealed class CameraTile : Border
         StatusUpdated?.Invoke(this, text, colorKey);
     }
 
-    /// <summary>Requested stream for the current view: fullscreen uses main; single view follows its option.</summary>
-    private bool WantSubStream() => LiveStreamPolicy.WantSubStream(
-        Camera,
-        AppState.Settings.PreferSubStream,
-        AppState.Settings.AutoMainOnSingle,
-        _highQualityView,
-        _focusMode);
+    /// <summary>Requested stream for the current view: polling policy overrides; fullscreen uses main; single view follows its option.</summary>
+    private bool WantSubStream()
+    {
+        if (_pollUseMain is bool useMain)
+        {
+            bool hasMain = !string.IsNullOrWhiteSpace(Camera.MainUri);
+            bool hasSub = !string.IsNullOrWhiteSpace(Camera.SubUri);
+            if (useMain) return !hasMain && hasSub;
+            return hasSub;
+        }
+        return LiveStreamPolicy.WantSubStream(
+            Camera,
+            AppState.Settings.PreferSubStream,
+            AppState.Settings.AutoMainOnSingle,
+            _highQualityView,
+            _focusMode);
+    }
+
+    /// <summary>Polling stream policy: true = main stream, false = sub stream, null = normal live-view rules.</summary>
+    public void SetPollingStream(bool? useMain)
+    {
+        if (_pollUseMain == useMain) return;
+        _pollUseMain = useMain;
+        ApplyStreamPreference();
+    }
 
     public void SetHighQualityView(bool on)
     {

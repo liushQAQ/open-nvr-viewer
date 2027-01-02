@@ -13,6 +13,7 @@ public sealed class PollingDialog : Window
     private readonly TextBox _tbName = new();
     private readonly ComboBox _cmbInterval = new();
     private readonly ComboBox _cmbPageSize = new();
+    private readonly ComboBox _cmbQuality = new();
     private readonly CameraCheckList _cams = new();
     private readonly TextBlock _count = new();
     private readonly TextBlock _error = new();
@@ -33,7 +34,8 @@ public sealed class PollingDialog : Window
                 Name = p.Name,
                 CameraIds = p.CameraIds.ToList(),
                 IntervalSeconds = p.IntervalSeconds,
-                PageSize = p.PageSize
+                PageSize = p.PageSize,
+                Quality = PollingQuality.Normalize(p.Quality)
             });
         }
         if (_plans.Count == 0)
@@ -138,6 +140,7 @@ public sealed class PollingDialog : Window
         var setGrid = new Grid { Margin = new Thickness(0, 0, 0, 8) };
         setGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         setGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        setGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
         var intervalSp = new StackPanel { Margin = new Thickness(0, 0, 10, 0) };
         var lblInterval = Ui.Txt(Strings.T("poll.interval"), 12, "MutedBrush");
@@ -154,6 +157,15 @@ public sealed class PollingDialog : Window
         pageSp.Children.Add(_cmbPageSize);
         Grid.SetColumn(pageSp, 1);
         setGrid.Children.Add(pageSp);
+
+        var qualitySp = new StackPanel { Margin = new Thickness(10, 0, 0, 0) };
+        var lblQuality = Ui.Txt(Strings.T("poll.quality"), 12, "MutedBrush");
+        lblQuality.Margin = new Thickness(0, 0, 0, 4);
+        _cmbQuality.ToolTip = Strings.T("poll.quality.hint");
+        qualitySp.Children.Add(lblQuality);
+        qualitySp.Children.Add(_cmbQuality);
+        Grid.SetColumn(qualitySp, 2);
+        setGrid.Children.Add(qualitySp);
         Grid.SetRow(setGrid, 1);
         right.Children.Add(setGrid);
 
@@ -297,6 +309,29 @@ public sealed class PollingDialog : Window
         _cmbPageSize.SelectedIndex = idx;
     }
 
+    private void PopulateQuality(int want)
+    {
+        _cmbQuality.Items.Clear();
+        want = PollingQuality.Normalize(want);
+        var entries = new[]
+        {
+            (Value: PollingQuality.Auto, Key: "auto"),
+            (Value: PollingQuality.High, Key: "high"),
+            (Value: PollingQuality.Low, Key: "low")
+        };
+        int idx = 0;
+        for (int i = 0; i < entries.Length; i++)
+        {
+            _cmbQuality.Items.Add(new ComboBoxItem
+            {
+                Content = Strings.T("poll.quality." + entries[i].Key),
+                Tag = entries[i].Value
+            });
+            if (entries[i].Value == want) idx = i;
+        }
+        _cmbQuality.SelectedIndex = idx;
+    }
+
     private void LoadCurrent()
     {
         var p = CurrentPlan;
@@ -304,6 +339,7 @@ public sealed class PollingDialog : Window
         _tbName.Text = p?.Name ?? "";
         PopulateInterval(p?.IntervalSeconds ?? 15);
         PopulatePageSize(p?.PageSize ?? 4);
+        PopulateQuality(p?.Quality ?? PollingQuality.Auto);
         _cams.Load(_devices, p?.CameraIds ?? new List<string>());
         _loading = false;
         UpdateCount();
@@ -316,6 +352,7 @@ public sealed class PollingDialog : Window
         p.Name = _tbName.Text.Trim();
         if (_cmbInterval.SelectedItem is ComboBoxItem ci && ci.Tag is int sec) p.IntervalSeconds = Math.Clamp(sec, 5, 3600);
         if (_cmbPageSize.SelectedItem is ComboBoxItem cp && cp.Tag is int ps) p.PageSize = PollingPlanner.NormalizePageSize(ps);
+        if (_cmbQuality.SelectedItem is ComboBoxItem cq && cq.Tag is int q) p.Quality = PollingQuality.Normalize(q);
         // Keep the configured camera order (device / order field) so polling follows the mosaic order.
         var order = _devices.SelectMany(d => d.Cameras.Select(c => c.Id)).ToList();
         var picked = _cams.GetCheckedCameraIds();
@@ -334,7 +371,8 @@ public sealed class PollingDialog : Window
         {
             Name = NextName(false),
             IntervalSeconds = 15,
-            PageSize = 4
+            PageSize = 4,
+            Quality = PollingQuality.Auto
         };
         _plans.Add(p);
         _curId = p.Id;
@@ -355,7 +393,8 @@ public sealed class PollingDialog : Window
             Name = NextName(true, src.Name.Trim()),
             CameraIds = src.CameraIds.ToList(),
             IntervalSeconds = src.IntervalSeconds,
-            PageSize = src.PageSize
+            PageSize = src.PageSize,
+            Quality = src.Quality
         };
         _plans.Add(copy);
         _curId = copy.Id;

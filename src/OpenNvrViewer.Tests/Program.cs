@@ -39,6 +39,7 @@ internal static class Program
         Run("InferKind", TestInferKind);
         Run("DahuaParsing", TestDahuaParsing);
         Run("PollingPlanner", TestPollingPlanner);
+        Run("PollingQuality", TestPollingQuality);
         Run("GroupsAndPlans", TestGroupsAndPlans);
         Run("LiveLayoutsAndFavorites", TestLiveLayoutsAndFavorites);
         Run("LiveStreamPolicy", TestLiveStreamPolicy);
@@ -1086,13 +1087,15 @@ internal static class Program
             Eq(30, store2.Data.PollPlans[0].IntervalSeconds, "migrated plan interval");
             Eq(9, store2.Data.PollPlans[0].PageSize, "migrated plan page size");
             Eq(1, store2.Data.PollPlans[0].CameraIds.Count, "migrated plan cameras");
+            Eq(PollingQuality.Auto, store2.Data.PollPlans[0].Quality, "migrated plan defaults to auto quality");
 
             store2.Data.PollPlans.Add(new PollPlan
             {
                 Name = "B",
                 CameraIds = new List<string> { "c2", "c2" },
                 IntervalSeconds = 1,
-                PageSize = 5
+                PageSize = 5,
+                Quality = 9
             });
             store2.Save();
             var store3 = new SettingsStore(dir);
@@ -1100,6 +1103,7 @@ internal static class Program
             Eq(2, store3.Data.PollPlans.Count, "two plans persisted");
             Eq(5, store3.Data.PollPlans[1].IntervalSeconds, "plan interval clamped to 5");
             Eq(4, store3.Data.PollPlans[1].PageSize, "plan page size normalized");
+            Eq(PollingQuality.Auto, store3.Data.PollPlans[1].Quality, "invalid plan quality falls back to auto");
             Eq(1, store3.Data.PollPlans[1].CameraIds.Count, "plan cameras deduped");
         }
         finally
@@ -1171,6 +1175,30 @@ internal static class Program
         var subOnly = new CameraConfig { SubUri = "rtsp://nvr/sub" };
         Assert(LiveStreamPolicy.WantSubStream(subOnly, true, false, false, true), "fullscreen falls back to sub when main missing");
         Assert(!LiveStreamPolicy.WantSubStream(cam, false, false, false, true), "prefer-main setting never uses sub");
+    }
+
+    private static void TestPollingQuality()
+    {
+        // Auto: big 1/4-way tiles use main; dense 6/9/16-way grids stay on sub to save bandwidth.
+        Assert(PollingQuality.UseMainStream(PollingQuality.Auto, 1), "auto 1-way uses main");
+        Assert(PollingQuality.UseMainStream(PollingQuality.Auto, 4), "auto 4-way uses main");
+        Assert(!PollingQuality.UseMainStream(PollingQuality.Auto, 6), "auto 6-way stays sub");
+        Assert(!PollingQuality.UseMainStream(PollingQuality.Auto, 9), "auto 9-way stays sub");
+        Assert(!PollingQuality.UseMainStream(PollingQuality.Auto, 16), "auto 16-way stays sub");
+        // Explicit choices apply to every page size.
+        foreach (int ps in new[] { 1, 4, 6, 9, 16 })
+        {
+            Assert(PollingQuality.UseMainStream(PollingQuality.High, ps), $"high {ps}-way uses main");
+            Assert(!PollingQuality.UseMainStream(PollingQuality.Low, ps), $"low {ps}-way stays sub");
+        }
+        Eq(PollingQuality.Auto, PollingQuality.Normalize(-1), "invalid quality normalized to auto");
+        Eq(PollingQuality.Auto, PollingQuality.Normalize(99), "out-of-range quality normalized to auto");
+        Eq(PollingQuality.High, PollingQuality.Normalize(1), "high quality kept");
+        Eq(PollingQuality.Low, PollingQuality.Normalize(2), "low quality kept");
+        // Old configs without the Quality property keep the default (auto).
+        var old = System.Text.Json.JsonSerializer.Deserialize<PollPlan>("{\"Name\":\"旧方案\",\"PageSize\":4}");
+        Assert(old != null && old.Quality == PollingQuality.Auto, "old plan without Quality defaults to auto");
+        Eq(PollingQuality.Auto, new PollPlan().Quality, "new plan defaults to auto quality");
     }
 
     private static void TestCameraReorder()

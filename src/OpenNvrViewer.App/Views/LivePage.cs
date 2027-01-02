@@ -50,6 +50,8 @@ public sealed class LivePage : UserControl, IPage
     private List<List<CameraRef>> _pollPages = new();
     private int _pollIndex;
     private int _pollInterval = 15;
+    private int _pollQuality = PollingQuality.Auto;
+    private int _pollPageSize = 4;
     private string _pollPlanName = "";
     private bool _pollActive;
     private bool _singleMode;
@@ -1129,6 +1131,8 @@ public sealed class LivePage : UserControl, IPage
         var pageSize = PollingPlanner.NormalizePageSize(plan.PageSize);
         _pollPages = PollingPlanner.BuildPages(ordered, pageSize);
         _pollInterval = Math.Clamp(plan.IntervalSeconds, 5, 3600);
+        _pollQuality = PollingQuality.Normalize(plan.Quality);
+        _pollPageSize = pageSize;
         _pollPlanName = string.IsNullOrWhiteSpace(plan.Name) ? Strings.T("poll.plan.defaultName", "A") : plan.Name.Trim();
         _pollIndex = 0;
         _pollActive = true;
@@ -1182,12 +1186,15 @@ public sealed class LivePage : UserControl, IPage
 
         var gen = ++_layoutGen;
         var maxAutoPoll = Math.Max(1, AppState.Settings.MaxLiveStreams);
+        bool useMain = PollingQuality.UseMainStream(_pollQuality, _pollPageSize);
         var toStart = new List<CameraTile>();
         var names = new List<string>();
         int slot = 0;
         foreach (var cr in pageRefs)
         {
             var tile = EnsureTile(cr);
+            // Explicit polling policy also clears any high-quality/focus state left on a reused tile.
+            tile.SetPollingStream(useMain);
             _pollGrid.Children.Add(tile);
             names.Add(cr.Camera.Name);
             if (!tile.IsLive)
@@ -1229,6 +1236,8 @@ public sealed class LivePage : UserControl, IPage
         if (!_pollActive) return;
         _pollActive = false;
         _pollTimer.Stop();
+        // Restore normal live-view stream policy before tiles are reused by ApplyLayout.
+        foreach (var t in _tiles.Values) t.SetPollingStream(null);
         _pollGrid.Children.Clear();
         _pollGrid.Visibility = Visibility.Collapsed;
         _pollBar.Visibility = Visibility.Collapsed;

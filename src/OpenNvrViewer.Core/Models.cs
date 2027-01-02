@@ -203,6 +203,9 @@ public sealed class PollPlan
     public List<string> CameraIds { get; set; } = new();
     public int IntervalSeconds { get; set; } = 15;
     public int PageSize { get; set; } = 4;
+
+    /// <summary>0 = auto (main for 1/4-way pages, sub for 6/9/16-way), 1 = always main, 2 = always sub.</summary>
+    public int Quality { get; set; } = PollingQuality.Auto;
 }
 
 /// <summary>Root persisted document.</summary>

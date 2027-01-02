@@ -124,6 +124,7 @@ public sealed class SettingsStore
             if (p.IntervalSeconds < 5) p.IntervalSeconds = 5;
             if (p.IntervalSeconds > 3600) p.IntervalSeconds = 3600;
             p.PageSize = PollingPlanner.NormalizePageSize(p.PageSize);
+            p.Quality = PollingQuality.Normalize(p.Quality);
         }
         // Legacy single-plan settings migrate into the first PollPlan.
         if (data.PollPlans.Count == 0 && s.PollCameraIds.Count > 0)

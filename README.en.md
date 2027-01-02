@@ -15,7 +15,8 @@ DPAPI-protected passwords) and adds:
 - **Uniview (ULUCU/UNV) real channel names** – read from the recorder's LAPI channel table instead of ONVIF channel codes (`00500` → `Front Gate`).
 - **Pick only some NVR channels** – check-box list of discovered cameras/channels when adding or editing a device.
 - **Polling plans (custom, multiple)** – create / duplicate / delete named plans (e.g. plan A, plan B), each with its own
-  cameras (whole NVRs or single channels), 5–3600 s interval and 1/4/6/9/16 tiles per screen; manual "Next group" / "Stop polling".
+  cameras (whole NVRs or single channels), 5–3600 s interval, 1/4/6/9/16 tiles per screen and tour quality
+  (auto: main for 1/4-way, sub for 6/9/16-way; HD: always main; low: always sub); manual "Next group" / "Stop polling".
 - **Live directories (custom groups)** – toolbar **Directory** dropdown filters the live mosaic & single view; in **Manage directories…**
   each directory can include whole NVRs or single channels, plus a one-click **From NVRs** helper (one directory per NVR).
 - **Per-directory layout memory** – each directory remembers its own columns, page size, mosaic/single mode, page and selected camera across restarts.
@@ -33,7 +34,7 @@ DPAPI-protected passwords) and adds:
 
 ## Quick start
 
-1. Download `OpenNvrViewer-1.4.17-win-x64.zip` and extract it (self-contained: .NET 8 runtime + LibVLC included).
+1. Download `OpenNvrViewer-1.4.18-win-x64.zip` and extract it (self-contained: .NET 8 runtime + LibVLC included).
 2. Run `OpenNvrViewer.exe`, open **Devices**:
    - **Scan network…** – enter an IP range (e.g. `192.168.1.0/24` or `192.168.1.1-254`), click **Start scan**;
      optional username/password verifies login and reads model / channel count. Tick devices and click **Add selected (N)**.
@@ -46,7 +47,7 @@ DPAPI-protected passwords) and adds:
    - **Wall mode**: enters clean fullscreen without adding connections or streams; Esc or the floating exit button returns.
    - Optional **Auto main stream in single view** (off by default) switches only the focused single-view stream to main and back to sub on return to mosaic. Fullscreen ignores this option and always uses the main stream.
    - **Directory**: filter the live view by a custom directory (Manage directories… → whole NVRs or single channels, or **From NVRs** for one directory per NVR).
-   - **Tour…** (polling plans): create / duplicate / delete plans, each with its own name, cameras, interval and tiles per screen; pick a plan and click **Start tour**.
+   - **Tour…** (polling plans): create / duplicate / delete plans, each with its own name, cameras, interval, tiles per screen and tour quality (Auto: main stream for 1/4-way pages, sub for 6/9/16-way; HD: always main; Low: always sub); pick a plan and click **Start tour**.
      The status bar shows the plan, current group and **Next** / **Stop polling**.
    - **Live** dropdown: max tiles playing at once (1–25, default 9); extra tiles stay paused with a Play button.
    - The toolbar right side holds **Hidden (N)** (when needed), **Wall mode** and **Reconnect all**; filter controls wrap in their own column, so nothing overlaps on narrow windows.
@@ -75,7 +76,7 @@ dotnet build OpenNvrViewer.sln -c Release
 dotnet run --project src\OpenNvrViewer.Tests -c Release          # 21 unit/mock groups
 # with a real RTSP integration test (mediamtx + ffmpeg) – 22 groups in total:
 dotnet run --project src\OpenNvrViewer.Tests -c Release -- --integration --mediamtx <path\to\mediamtx.exe>
-powershell -ExecutionPolicy Bypass -File tools\build-release.ps1 -Version 1.4.17   # -> dist\OpenNvrViewer-1.4.17-win-x64.zip + SHA256SUMS
+powershell -ExecutionPolicy Bypass -File tools\build-release.ps1 -Version 1.4.18   # -> dist\OpenNvrViewer-1.4.17-win-x64.zip + SHA256SUMS
 ```
 
 ## Command line
