@@ -1,12 +1,12 @@
 {
-  "version": "1.4.18",
-  "notes": "轮询方案新增「轮询画质」：默认自动，每屏 1/4 路用高清主码流更清晰、6/9/16 路用子码流省带宽；可选高清（全主码流）或省流（全子码流）。停止轮询自动恢复普通实时预览码流策略。",
-  "url": "https://aka.doubaocdn.com/s/DNQVU6FL3O",
+  "version": "1.4.19",
+  "notes": "两路高清车牌相机卡片新增「开闸」按钮，仅入口/出口两路显示，位于卡片按钮行；通过局域网开闸桥口令鉴权调用西区抬杆电脑 F6 原开闸按钮，不增加视频连接和带宽。",
+  "url": "https://aka.doubaocdn.com/s/iusMIAdeeb",
   "mirrors": [
-    "https://gh-proxy.com/https://github.com/liushQAQ/open-nvr-viewer/releases/download/v1.4.18/OpenNvrViewer-1.4.18-win-x64.zip",
-    "https://ghproxy.net/https://github.com/liushQAQ/open-nvr-viewer/releases/download/v1.4.18/OpenNvrViewer-1.4.18-win-x64.zip",
-    "https://github.com/liushQAQ/open-nvr-viewer/releases/download/v1.4.18/OpenNvrViewer-1.4.18-win-x64.zip"
+    "https://gh-proxy.com/https://github.com/liushQAQ/open-nvr-viewer/releases/download/v1.4.19/OpenNvrViewer-1.4.19-win-x64.zip",
+    "https://ghproxy.net/https://github.com/liushQAQ/open-nvr-viewer/releases/download/v1.4.19/OpenNvrViewer-1.4.19-win-x64.zip",
+    "https://github.com/liushQAQ/open-nvr-viewer/releases/download/v1.4.19/OpenNvrViewer-1.4.19-win-x64.zip"
   ],
-  "sha256": "D4C61D41A23F09CE9A84BB446ED09380BB009B70017432E747A65B46957A778C",
+  "sha256": "cdddc238128221bac35d80f56bb5b9ad4e2d55b170ba0e22cde07e6d9e94d239",
   "page": "https://github.com/liushQAQ/open-nvr-viewer/releases/latest"
 }
